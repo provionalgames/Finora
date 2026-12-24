@@ -1,0 +1,5 @@
+# Your own backups contain personal financial data: never commit them
+Finora_*.json
+*.json
+!package.json
+.DS_Store
