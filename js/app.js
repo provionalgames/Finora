@@ -544,7 +544,12 @@
     const pixel = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), probe = document.body.appendChild(document.createElement('i'));
     const color = name => {
       probe.style.color = `var(${name})`;
-      pixel.fillStyle = getComputedStyle(probe).color;
+      const value = getComputedStyle(probe).color;
+      // Mengkleuren komen als color(srgb r g b) terug: zonder canvas omrekenen naar rgb
+      const m = value.match(/^color\(srgb\s+([\d.e-]+)\s+([\d.e-]+)\s+([\d.e-]+)/);
+      if (m) return `rgb(${m.slice(1, 4).map(v => Math.round(Math.min(1, Math.max(0, +v)) * 255)).join()})`;
+      if (/^rgb/.test(value)) return value;
+      pixel.fillStyle = value;
       pixel.fillRect(0, 0, 1, 1);
       return `rgb(${pixel.getImageData(0, 0, 1, 1).data.slice(0, 3).join()})`;
     };
@@ -567,6 +572,9 @@
       }
     });
     probe.remove();
+    // Na de eerste lay-out opnieuw meten en tekenen, zodat de grafiek ook bij de eerste keer laden klopt
+    const drawn = chart;
+    requestAnimationFrame(() => { if (chart === drawn) { chart.resize(); chart.update(); } });
   }
   function renderCalendar() {
     const y = yr(), year = y.year, m = selectedMonth, now = new Date();
@@ -1283,7 +1291,7 @@
     document.querySelectorAll('.subpanel').forEach(p => p.classList.toggle('hidden', p.id !== 'subtab-' + tab));
   };
   $('settingTheme').onchange = e => { data.theme = e.target.value; renderAll(); };
-  $('settingAccent').oninput = e => { data.accent = e.target.value; applyTheme(); };
+  $('settingAccent').oninput = e => { data.accent = e.target.value; applyTheme(); persist(); };
   $('settingAccent').onchange = e => { data.accent = e.target.value; renderAll(); };
   document.querySelectorAll('.swatch').forEach(b => b.onclick = () => { data.accent = b.dataset.accent; renderAll(); });
   $('settingUpcomingFilter').onchange = e => { data.upcomingFilter = e.target.value; renderAll(); };
@@ -1477,6 +1485,7 @@
   }
   switchTab('overview');
   document.fonts.ready.then(() => chart?.update());
+  window.addEventListener('load', () => { chart?.resize(); chart?.update(); });
   // Eenmalig overnemen van gegevens uit de vorige versie (alleen lezen, nooit schrijven)
   try {
     const old = localStorage.getItem(OLD_STORE_KEY);
