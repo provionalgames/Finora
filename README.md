@@ -1,0 +1,2 @@
+# Finora
+Finora financial app
