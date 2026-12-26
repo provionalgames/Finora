@@ -579,7 +579,7 @@
     $('upcomingSub').textContent = byMonth ? `Nog te betalen in ${lower(selectedMonth)}` : data.upcomingFilter === 'day' ? 'Vandaag te betalen' : 'Te betalen in de komende 7 dagen';
     $('upcomingList').innerHTML = list.map(u => `<li>
         <span class="when">${formatDayMonth(u.year, u.month, u.dueDay)}</span>
-        <span class="name">${esc(u.name)}<small>${esc(FREQ_LABELS[u.freq])}</small></span>
+        <span class="name" title="${esc(u.name)}">${esc(u.name)}<small>${esc(FREQ_LABELS[u.freq])}</small></span>
         <b class="num">${euro(u.amount)}</b>
         <button type="button" class="btn soft" data-upcoming-pay="${u.year}:${u.month}:${esc(u.id)}" aria-label="Markeer ${esc(u.name)} als betaald">Betaald</button></li>`).join('')
       || `<li class="empty">${!byMonth ? 'Niets te betalen in deze periode.' : yr().expenses[selectedMonth].length ? 'Alles is betaald.' : 'Nog geen transacties deze maand.'}</li>`;
@@ -610,7 +610,7 @@
         + `<td class="spent" data-label="Besteed"><div><span class="bar" aria-hidden="true"><i class="paid" style="width:${pct(r.out - r.open)}%"></i><i class="open" style="left:${pct(r.out - r.open)}%;width:${Math.min(pct(r.open), 100 - pct(r.out - r.open))}%"></i></span><small>${r.net > 0 ? share + '%' : '–'}</small></div></td>`;
     };
     const leave = r => r.leave ? `<small>${count(r.leave, 'uur', 'uur')} verlof</small>` : '';
-    $('yearRows').innerHTML = `<thead>
+    $('yearRows').innerHTML = `<colgroup>${['month', 'base', 'overtime', 'abroad', 'extra', 'net', 'out', 'left', 'spent'].map(k => `<col class="c-${k}">`).join('')}</colgroup><thead>
         <tr class="groups"><td></td><th colspan="4" scope="colgroup">Opbouw van je nettoloon</th><td class="net-col"></td><th colspan="3" scope="colgroup">Wat er overblijft</th></tr>
         <tr><th scope="col">Maand</th>${['Loon', 'Overuren', 'Buitenland', "Extra's", 'Netto', 'Uitgaven', 'Over'].map(h => `<th scope="col" class="num ${h === 'Netto' ? 'net-col' : ''}">${h}</th>`).join('')}<th scope="col">Besteed</th></tr></thead>
       <tbody>${rows.map((r, i) => `<tr class="${selectedYear === now.getFullYear() && i === now.getMonth() ? 'now' : ''}"><th scope="row"><button type="button" data-open-month="${i}">${MONTHS[i]}</button>${leave(r)}</th>${cells(r, r.extras.map(([l, v]) => r.extras.length > 1 ? `${l} ${euro(v)}` : l).join('<br>'))}</tr>`).join('')}</tbody>
