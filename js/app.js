@@ -584,19 +584,37 @@
         <button type="button" class="btn soft" data-upcoming-pay="${u.year}:${u.month}:${esc(u.id)}" aria-label="Markeer ${esc(u.name)} als betaald">Betaald</button></li>`).join('')
       || `<li class="empty">${!byMonth ? 'Niets te betalen in deze periode.' : yr().expenses[selectedMonth].length ? 'Alles is betaald.' : 'Nog geen transacties deze maand.'}</li>`;
   }
+  // Opbouw van het nettoloon van een maand, plus wat er uitgaat
+  function monthOverview(y, i) {
+    const m = y.months[i], a = m.activity, c = monthSalary(m, i, y), list = y.expenses[i];
+    // Overuren: het verschil met dezelfde maand zonder overuren, dus na belasting
+    const plain = { ...m, activity: { ...a, otHours: 0 } };
+    const overtime = Number(a.otHours) ? round2(c.net - monthSalary(plain, i, { ...y, months: y.months.map(x => x === m ? plain : x) }).net) : 0;
+    const extras = [['Vakantiegeld', c.holidayPayNet], ['Ecocheques', c.ecocheques], ['Jaarlijkse premie', c.premiumNet], ['Eindejaarspremie', c.bonus13Net], ['Thuiswerk', c.homeAllowance], ['Kilometers', c.kmAllowance]].filter(([, v]) => v);
+    const extra = round2(extras.reduce((t, [, v]) => t + v, 0)), out = total(list), open = total(list.filter(e => !e.paid));
+    return {
+      net: c.net, overtime, abroad: c.abroadAllowance, extra, extras, base: round2(c.net - overtime - c.abroadAllowance - extra), out, open, left: round2(c.net - out),
+      saved: total(list.filter(e => categoryOf(e.name) === 'Sparen')), hours: Number(a.otHours) || 0, days: Number(a.abroadDays) || 0, leave: Number(a.holidayHours) || 0
+    };
+  }
   function renderMonths() {
-    const y = yr(), now = new Date();
-    const rows = y.months.map((m, i) => {
-      const net = monthSalary(m, i, y).net, paid = total(y.expenses[i].filter(e => e.paid)), open = total(y.expenses[i]) - paid;
-      return { net, paid, open, left: net - paid - open };
-    });
-    const scale = Math.max(1, ...rows.map(r => Math.max(r.net, r.paid + r.open))) / 100;
-    const sum = k => rows.reduce((t, r) => t + r[k], 0);
-    const cells = r => `<span class="num detail">${euro(r.net)}</span><span class="num detail">${euro(r.paid)}</span><span class="num detail">${euro(r.open)}</span><strong class="num ${r.left < 0 ? 'neg' : ''}">${euro(r.left)}</strong>`;
-    $('yearRows').innerHTML = `<div class="cmp cmp-head"><span>Maand</span><span></span><span class="num detail">Netto</span><span class="num detail">Betaald</span><span class="num detail">Te betalen</span><span class="num">Over</span></div>
-      ${rows.map((r, i) => `<button type="button" class="cmp ${selectedYear === now.getFullYear() && i === now.getMonth() ? 'now' : ''}" data-open-month="${i}"><b>${MONTHS[i]}</b>
-        <span class="bar"><i class="net" style="width:${r.net / scale}%"></i><i class="paid" style="width:${r.paid / scale}%"></i><i class="open" style="left:${r.paid / scale}%;width:${r.open / scale}%"></i></span>${cells(r)}</button>`).join('')}
-      <div class="cmp sum"><b>Totaal</b><span></span>${cells({ net: sum('net'), paid: sum('paid'), open: sum('open'), left: sum('left') })}</div>`;
+    const y = yr(), now = new Date(), rows = y.months.map((m, i) => monthOverview(y, i));
+    const sum = Object.fromEntries(['net', 'overtime', 'abroad', 'extra', 'base', 'out', 'open', 'left', 'saved', 'hours', 'days', 'leave'].map(k => [k, round2(rows.reduce((t, r) => t + r[k], 0))]));
+    const count = (n, one, many) => n ? `${n.toLocaleString('nl-BE')} ${n === 1 ? one : many}` : '';
+    const cell = (label, value, sub = '', cls = '') => `<td class="num ${cls} ${value ? '' : 'none'}" data-label="${label}">${value ? euro(value) : '–'}${sub ? `<small>${sub}</small>` : ''}</td>`;
+    const cells = (r, extras) => {
+      const pct = v => r.net > 0 ? Math.max(0, Math.min(100, v / r.net * 100)) : v > 0 ? 100 : 0, share = r.net > 0 ? Math.round(r.out / r.net * 100) : 0;
+      const outSub = [r.open && `<span class="neg">${r.open === r.out ? 'alles' : euro(r.open)} open</span>`, r.saved && `waarvan ${euro(r.saved)} sparen`].filter(Boolean).join('<br>');
+      return cell('Loon', r.base) + cell('Overuren', r.overtime, count(r.hours, 'uur', 'uur')) + cell('Buitenland', r.abroad, count(r.days, 'dag', 'dagen')) + cell("Extra's", r.extra, extras)
+        + cell('Netto', r.net, '', 'net-col') + cell('Uitgaven', r.out, outSub) + cell('Over', r.left, '', `left-col ${r.left < 0 ? 'neg' : ''}`)
+        + `<td class="spent" data-label="Besteed"><div><span class="bar" aria-hidden="true"><i class="paid" style="width:${pct(r.out - r.open)}%"></i><i class="open" style="left:${pct(r.out - r.open)}%;width:${Math.min(pct(r.open), 100 - pct(r.out - r.open))}%"></i></span><small>${r.net > 0 ? share + '%' : '–'}</small></div></td>`;
+    };
+    const leave = r => r.leave ? `<small>${count(r.leave, 'uur', 'uur')} verlof</small>` : '';
+    $('yearRows').innerHTML = `<thead>
+        <tr class="groups"><td></td><th colspan="4" scope="colgroup">Opbouw van je nettoloon</th><td class="net-col"></td><th colspan="3" scope="colgroup">Wat er overblijft</th></tr>
+        <tr><th scope="col">Maand</th>${['Loon', 'Overuren', 'Buitenland', "Extra's", 'Netto', 'Uitgaven', 'Over'].map(h => `<th scope="col" class="num ${h === 'Netto' ? 'net-col' : ''}">${h}</th>`).join('')}<th scope="col">Besteed</th></tr></thead>
+      <tbody>${rows.map((r, i) => `<tr class="${selectedYear === now.getFullYear() && i === now.getMonth() ? 'now' : ''}"><th scope="row"><button type="button" data-open-month="${i}">${MONTHS[i]}</button>${leave(r)}</th>${cells(r, r.extras.map(([l, v]) => r.extras.length > 1 ? `${l} ${euro(v)}` : l).join('<br>'))}</tr>`).join('')}</tbody>
+      <tfoot><tr><th scope="row">Heel ${selectedYear}${leave(sum)}</th>${cells(sum, '')}</tr></tfoot>`;
   }
   function renderChart() {
     chart?.destroy();
@@ -619,7 +637,7 @@
     const sums = paid => y.expenses.map(list => total(list.filter(e => !!e.paid === paid)));
     const set = (label, values, name, stack) => ({ label, data: values, backgroundColor: color(name), stack, borderRadius: 4, maxBarThickness: 22 });
     Chart.defaults.font.family = css.fontFamily;
-    Chart.defaults.font.size = 14;
+    Chart.defaults.font.size = 13;
     Chart.defaults.color = color('--muted');
     chart = new Chart($('yearChart'), {
       type: 'bar',
@@ -1306,7 +1324,7 @@
   };
   $('rateWarningBtn').onclick = () => { switchTab('settings'); document.querySelector('[data-subtab="limits"]').click(); };
   $('viewAllTransactionsBtn').onclick = () => switchTab('expenses');
-  $('yearRows').onclick = e => { const btn = e.target.closest('[data-open-month]'); if (btn) { selectedMonth = Number(btn.dataset.openMonth); switchTab('payroll'); } };
+  $('yearRows').onclick = e => { const btn = e.target.closest('tr')?.querySelector('[data-open-month]'); if (btn) { selectedMonth = Number(btn.dataset.openMonth); switchTab('payroll'); } };
   $('calPrevBtn').onclick = () => shiftMonth(-1);
   $('calNextBtn').onclick = () => shiftMonth(1);
   $('calendarGrid').onclick = e => { const btn = e.target.closest('[data-cal-day]'); if (btn) { calDay = Number(btn.dataset.calDay); keepFocus(renderCalendar); } };
@@ -1665,7 +1683,7 @@
   document.querySelectorAll('.seg').forEach(g => pick(g, b => b.classList.contains('on')));
   switchTab('overview');
   // Opnieuw opbouwen zodra het lettertype er is: update() hergebruikt de breedtes van het reservelettertype
-  document.fonts.load('14px Inter').then(renderChart, () => {});
+  document.fonts.load('13px Inter').then(renderChart, () => {});
   window.addEventListener('load', renderChart);
   // Eenmalig overnemen van gegevens uit de vorige versie (alleen lezen, nooit schrijven)
   try {

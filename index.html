@@ -7,7 +7,7 @@
   <meta name="description" content="Persoonlijke loon- en budgetplanner voor bedienden (PC 200)">
   <link rel="icon" type="image/svg+xml" href="icons/favicon.svg">
   <script async src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js" integrity="sha384-dug+JxfBvklEQdJ4AYuBBAIScUz0bVN73xpy273gcAwHjb3qI0fXmuYNaNfdyYJG" crossorigin="anonymous"></script>
-  <link rel="stylesheet" href="css/styles.css?v=12">
+  <link rel="stylesheet" href="css/styles.css?v=16">
 </head>
 <body>
   <header class="topbar">
@@ -62,10 +62,10 @@
 
       <div class="card hidden" data-view="months">
         <div class="head">
-          <div><h2>Maandoverzicht</h2><p class="note">Klik op een maand om het loon te bekijken.</p></div>
-          <div class="key"><span><i style="background:var(--paid)"></i>Betaald</span><span><i style="background:var(--open)"></i>Te betalen</span><span><i style="background:var(--net)"></i>Over van nettoloon</span></div>
+          <div><h2>Maandoverzicht</h2><p class="note">Alle bedragen zijn netto. Klik op een maand voor de volledige loonberekening.</p></div>
+          <div class="key"><span><i style="background:var(--paid)"></i>Betaald</span><span><i style="background:var(--open)"></i>Te betalen</span><span><i style="background:var(--net)"></i>Over</span></div>
         </div>
-        <div id="yearRows"></div>
+        <table id="yearRows"></table>
       </div>
 
       <div class="card cal-body hidden" data-view="cal">
@@ -312,6 +312,6 @@
     </div>
   </div>
 
-  <script src="js/app.js?v=15"></script>
+  <script src="js/app.js?v=18"></script>
 </body>
 </html>
