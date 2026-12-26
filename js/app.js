@@ -1066,7 +1066,11 @@
     const [r, g, b] = [1, 3, 5].map(i => parseInt(data.accent.slice(i, i + 2), 16));
     document.documentElement.style.setProperty('--green', data.accent);
     // Donkere tekst op een lichte accentkleur, anders wit
-    document.documentElement.style.setProperty('--on-green', r * 0.299 + g * 0.587 + b * 0.114 > 160 ? '#10211f' : '#fff');
+    const onAccent = r * 0.299 + g * 0.587 + b * 0.114 > 160 ? '#10211f' : '#fff';
+    document.documentElement.style.setProperty('--on-green', onAccent);
+    // Tabicoon: het logo op een vlak in de accentkleur (zelfde vorm als icons/favicon.svg)
+    const shape = [...document.querySelectorAll('.logo path')].map(p => p.getAttribute('d')).join('');
+    $('favicon').href = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path fill="${data.accent}" d="M0 0H64V64H0Z"/><path fill="${onAccent}" transform="translate(6.16 7.68) scale(.76)" d="${shape}"/></svg>`);
     $('themeToggleLabel').textContent = data.theme === 'dark' ? 'Licht' : 'Donker';
   }
 
