@@ -4,9 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>Finora</title>
+  <meta name="description" content="Persoonlijke loon- en budgetplanner voor bedienden (PC 200)">
   <link rel="icon" type="image/svg+xml" href="icons/favicon.svg">
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-  <link rel="stylesheet" href="css/styles.css?v=2">
+  <script async src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js" integrity="sha384-dug+JxfBvklEQdJ4AYuBBAIScUz0bVN73xpy273gcAwHjb3qI0fXmuYNaNfdyYJG" crossorigin="anonymous"></script>
+  <link rel="stylesheet" href="css/styles.css?v=12">
 </head>
 <body>
   <header class="topbar">
@@ -30,6 +31,8 @@
     </div>
   </header>
 
+  <!-- Alleen dit deel scrolt: de balk bovenaan blijft staan -->
+  <div id="page">
   <div class="page-head">
     <h1 id="pageTitle">Jaaroverzicht</h1>
     <div id="yearControl"><select id="globalYear" class="fit" aria-label="Jaar"></select></div>
@@ -99,13 +102,22 @@
           <div class="head"><div><h2>Loonberekening</h2><p class="note">Volgens PC 200</p></div></div>
           <table class="pay-table"><tbody id="salaryRows"></tbody></table>
         </div>
-        <div class="stack">
-          <div class="card">
-            <div class="head"><div><h2>Vakantiegeld</h2><p class="note">Dubbel vakantiegeld in juni, 92% pro rata</p></div><select id="holidayPayMonths" class="fit" aria-label="Gewerkte maanden voor vakantiegeld"></select></div>
+        <div class="stack" id="bonusCards">
+          <div class="card" id="holidayCard">
+            <div class="head"><div><h2>Vakantiegeld</h2><p class="note">Dubbel vakantiegeld, 92% pro rata</p></div><select id="holidayPayMonths" class="fit" aria-label="Gewerkte maanden voor vakantiegeld"></select></div>
             <table class="pay-table"><tbody id="holidayPayRows"></tbody></table>
           </div>
-          <div class="card">
-            <div class="head"><div><h2>Eindejaarspremie</h2><p class="note">13e maand in december, 100% pro rata</p></div><select id="bonus13Months" class="fit" aria-label="Gewerkte maanden voor eindejaarspremie"></select></div>
+          <div class="card" id="ecoCard">
+            <div class="head"><div><h2>Ecocheques</h2><p class="note">Zonder RSZ en belasting</p></div></div>
+            <div class="fields tight" id="ecoInputs"></div>
+          </div>
+          <div class="card" id="premiumCard">
+            <div class="head"><div><h2>Jaarlijkse premie</h2><p class="note">Premie volgens de cao</p></div></div>
+            <div class="fields tight" id="premiumInputs"></div>
+            <table class="pay-table"><tbody id="premiumRows"></tbody></table>
+          </div>
+          <div class="card" id="bonus13Card">
+            <div class="head"><div><h2>Eindejaarspremie</h2><p class="note">13e maand, 100% pro rata</p></div><select id="bonus13Months" class="fit" aria-label="Gewerkte maanden voor eindejaarspremie"></select></div>
             <table class="pay-table"><tbody id="bonus13Rows"></tbody></table>
           </div>
         </div>
@@ -218,14 +230,18 @@
           <label id="salaryDayWrap"><span>Vaste dag (1–31)</span><input id="settingSalaryDay" class="field" inputmode="numeric"></label>
           <label><span>Burgerlijke staat</span><select id="settingMarital"><option value="single">Alleenstaand</option><option value="married">Gehuwd of samenwonend, partner met inkomen</option><option value="mono">Gehuwd of samenwonend, partner zonder inkomen</option></select></label>
           <label><span>Kinderen ten laste</span><input id="settingDependents" class="field" inputmode="numeric"></label>
-          <label><span>Vakantieplafond per jaar (uren)</span><input id="settingHolidayCap" class="field" inputmode="decimal"></label>
+          <label><span id="holidayCapLabel">Vakantieplafond (uren)</span><input id="settingHolidayCap" class="field" inputmode="decimal"></label>
+          <label><span>Maand ecocheques</span><select id="settingEcoMonth"></select></label>
+          <label><span>Maand jaarlijkse premie</span><select id="settingPremiumMonth"></select></label>
         </div>
+        <p class="note settings-hint">De maanden van ecocheques en premie gelden voor alle jaren. De bedragen pas je aan in Activiteit &amp; loon, in de gekozen maand.</p>
       </div>
 
       <div id="subtab-limits" class="subpanel hidden">
-        <div class="rate-top"><label><span>Jaar</span><select id="limitYear"></select></label>
-          <p class="note">De waarden van 2026 en 2027 zijn de officiële bedragen van de FOD Financiën en de RSZ. Een schijf van de bijzondere bijdrage geldt boven 'vanaf', tot de volgende schijf. Vanaf 2028 wordt die bijdrage hervormd.</p></div>
-        <div id="yearPrep" class="two"></div>
+        <div class="card rate-top"><label><span>Jaar</span><select id="limitYear"></select></label>
+          <div id="rateStatus"></div>
+          <button type="button" class="btn soft" id="rateEditBtn">Bewerken</button></div>
+        <div id="yearPrep"></div>
         <div id="limitCards"></div>
       </div>
 
@@ -242,6 +258,7 @@
     <span id="fileStatus" role="status"></span>
     <input id="importJsonFile" type="file" accept=".json,application/json" class="hidden">
   </footer>
+  </div>
 
   <div id="toastStack" class="toast" aria-live="polite"></div>
 
@@ -251,7 +268,7 @@
       <h2 id="modalHeading"></h2>
       <form id="expenseForm">
         <input type="hidden" id="editId">
-        <label><span>Naam</span><input class="field" id="expenseName" list="expenseNameDatalist" required><datalist id="expenseNameDatalist"></datalist></label>
+        <label><span>Naam</span><div class="combo"><input type="text" id="expenseName" role="combobox" aria-label="Naam" aria-haspopup="listbox" aria-expanded="false" autocomplete="off" required><button type="button" class="combo-btn" id="expenseNameBtn" tabindex="-1" aria-label="Toon alle namen"></button></div></label>
         <div class="fields tight">
           <label><span>Categorie</span><select id="expenseCat"></select></label>
           <label><span>Frequentie</span><select id="expenseFreq"></select></label>
@@ -295,6 +312,6 @@
     </div>
   </div>
 
-  <script src="js/app.js?v=2"></script>
+  <script src="js/app.js?v=15"></script>
 </body>
 </html>

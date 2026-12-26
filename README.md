@@ -1,7 +1,7 @@
 # Finora
 
 A personal budget and pay planner for Belgian white-collar employees (PC 200), in Dutch.
-It calculates net pay (withholding tax, social security, special contribution, holiday pay, year-end bonus),
+It calculates net pay (withholding tax, social security, special contribution, holiday pay, eco vouchers, yearly premium, year-end bonus),
 tracks transactions per month and per category, and plans savings goals.
 
 It is a static website: plain HTML, CSS and JavaScript, no build step and no server.
@@ -34,7 +34,7 @@ Backups are `Finora_YYMMDD_HHMMSS.json` files. `.gitignore` excludes `*.json` so
 index.html        page markup
 css/styles.css    all styles and @font-face rules
 js/app.js         all logic: payroll calculation, rendering, file load/save
-fonts/            Figtree and Michroma (SIL Open Font License 1.1)
+fonts/            Inter and Michroma (SIL Open Font License 1.1)
 icons/favicon.svg
 ```
 
@@ -43,7 +43,8 @@ icons/favicon.svg
 The official withholding-tax brackets, special-contribution scales and child tables are in `js/app.js`:
 `YEAR_LIMITS` (per year), `DEFAULT_BBSZ`, `EXTRA_RATES` and `PC200_INDEX`.
 To add a new year, add an entry to `YEAR_LIMITS`; until then the app copies the previous year and marks it as "nog controleren".
-Rates can also be edited in the app under *Instellingen → Tarieven per jaar*.
+Rates can also be edited in the app under *Instellingen → Tarieven per jaar → Bewerken*.
+The months in which eco vouchers and the yearly premium are paid are set under *Instellingen → Loon & profiel*.
 
 The payroll figures are estimates, not a payslip.
 
@@ -54,4 +55,4 @@ and rates stored only where they differ from the official values. Older, larger 
 
 ## Fonts
 
-Figtree and Michroma are licensed under the [SIL Open Font License 1.1](https://openfontlicense.org). The fonts are redistributed unmodified.
+Inter and Michroma are licensed under the [SIL Open Font License 1.1](https://openfontlicense.org). The fonts are redistributed unmodified.
