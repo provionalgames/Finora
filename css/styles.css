@@ -185,7 +185,7 @@ th.num, td.num { text-align:right; }
 .link { padding:0; border:0; background:none; color:var(--green-text); font-size:14px; font-weight:500; text-decoration:underline; text-underline-offset:3px; }
 
 /* ---------- Jaaroverzicht ---------- */
-#ovTabs { margin-bottom:var(--gap); }
+#ovTabs, #ovTabs + #monthStrip { margin-bottom:var(--gap); }
 .two { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, var(--min, 420px)), 1fr)); gap:var(--gap); }
 .two.three { --min:340px; }
 .split { display:flex; height:12px; margin:16px 0 8px; border-radius:6px; overflow:hidden; background:var(--net); }
@@ -272,11 +272,10 @@ th.num, td.num { text-align:right; }
 .cal-body { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--gap); align-items:start; }
 .cal-nav { display:flex; align-items:center; gap:8px; margin-bottom:12px; }
 .cal-nav h2 { flex:1; }
-.cal-nav .btn.plain { width:36px; padding:0; }
 .cal-grid { display:grid; grid-template-columns:repeat(7, minmax(0,1fr)); gap:6px; }
 .cal-week { margin-bottom:6px; text-align:center; font-size:var(--t2); font-weight:600; color:var(--muted); }
-/* Hoogte: datum plus vijf regels van 24px (regel en tussenruimte) */
-.day { display:flex; flex-direction:column; gap:3px; min-width:0; min-height:calc(40px + 5 * 24px); padding:6px; border:1px solid var(--line); border-radius:10px; background:none; text-align:left; }
+/* Hoogte: datum plus vier regels van 24px (regel en tussenruimte) */
+.day { display:flex; flex-direction:column; gap:3px; min-width:0; min-height:calc(40px + 4 * 24px); padding:6px; border:1px solid var(--line); border-radius:10px; background:none; text-align:left; }
 .day:hover { background:var(--surface-2); }
 .day.abroad { border-color:color-mix(in srgb, var(--abroad) 45%, transparent); background:color-mix(in srgb, var(--abroad) 13%, transparent); }
 .day.abroad:hover { background:color-mix(in srgb, var(--abroad) 20%, transparent); }
@@ -290,6 +289,7 @@ th.num, td.num { text-align:right; }
 .ev.pay { border-color:var(--green); background:var(--green-soft); font-weight:600; }
 .ev.hol { border-color:var(--holiday); color:var(--holiday); font-weight:600; }
 .day small { font-size:var(--t1); }
+.day .more { padding-left:8px; }
 .day .sum { display:none; }
 #calTotals { margin-top:14px; }
 .line { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:5px 0; }
@@ -300,7 +300,12 @@ th.num, td.num { text-align:right; }
 .day-group.done .title { color:var(--paid-text); }
 .hol-name { margin:4px 0; color:var(--holiday); font-weight:600; }
 #calDayInfo { min-width:0; padding-top:14px; border-top:1px solid var(--line); }
-#calDayInfo :is(.actions, .note) { margin-top:12px; }
+#calDayInfo .note { margin-top:12px; }
+#calDayInfo .head { align-items:center; }
+/* Vaste plaats bovenaan: zo markeer je vlot meerdere dagen na elkaar */
+.day-abroad { display:flex; align-items:center; gap:8px; min-height:43px; margin-bottom:12px; border-block:1px solid var(--line); color:var(--ink); font-size:var(--t3); font-weight:400; cursor:pointer; }
+.day-abroad i { width:10px; height:10px; border-radius:3px; background:var(--abroad); }
+.day-abroad span { flex:1; }
 
 /* ---------- Activiteit & loon ---------- */
 .kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap:var(--gap); margin-bottom:var(--gap); }
@@ -466,7 +471,6 @@ footer { display:flex; flex-wrap:wrap; align-items:center; justify-content:cente
   .cash { grid-template-columns:minmax(0,7fr) minmax(0,4fr); }
   .chart-box { flex-basis:230px; }
   .cal-body { grid-template-columns:minmax(0,1fr) 300px; }
-  #calDayInfo h2 { line-height:36px; }
   #calDayInfo { padding:0 0 0 var(--gap); border-top:0; border-left:1px solid var(--line); }
 }
 /* Hier staat de lijst in twee kolommen: even hoog als de cirkel */

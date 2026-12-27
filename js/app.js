@@ -717,25 +717,25 @@
     const payYear = m ? y : data.years[year - 1], payMonth = (m + 11) % 12;
     const earned = payYear && monthSalary(payYear.months[payMonth], payMonth, payYear), current = monthSalary(y.months[m], m, y);
     const pay = earned ? euro(earned.net - earned.holidayPayNet - earned.bonus13Net - earned.ecocheques - earned.premiumNet) : '-';
-    // Vakantiegeld, ecocheques en premies staan apart, in de maand zelf
-    const extras = [['Vakantiegeld', current.holidayPayNet], ['Ecocheques', current.ecocheques], ['Jaarlijkse premie', current.premiumNet], ['Eindejaarspremie', current.bonus13Net]].filter(([, v]) => v);
+    // Apart vermeld: vakantiegeld en eindejaarspremie komen samen met het loon, een maand later; ecocheques en jaarlijkse premie in de maand zelf
+    const extras = [['Vakantiegeld', earned?.holidayPayNet], ['Eindejaarspremie', earned?.bonus13Net], ['Ecocheques', current.ecocheques], ['Jaarlijkse premie', current.premiumNet]].filter(([, v]) => v);
     const payDay = salaryDayOf(year, m), free = holidays(year);
     const today = now.getFullYear() === year && now.getMonth() === m ? now.getDate() : 0;
     const byDay = {};
     y.expenses[m].forEach(e => (byDay[clampDay(year, m, (e.paid && e.paidDay) || e.dueDay || 15)] ||= []).push(e));
     if (!calDay || calDay > days) calDay = today || payDay;
     $('calMonth').textContent = `${MONTHS[m]} ${year}`;
-    $('calPrevBtn').disabled = !m && !data.years[year - 1];
-    $('calNextBtn').disabled = m === 11 && !data.years[year + 1];
     $('calTodayBtn').disabled = !!today || !data.years[now.getFullYear()];
     $('calendarGrid').innerHTML = '<div></div>'.repeat(offset) + Array.from({ length: days }, (_, i) => {
       const d = i + 1, items = byDay[d] || [], hol = free[`${m}-${d}`], away = y.abroad[m].includes(d);
+      // Vier regels per dag: feestdag en loon staan er altijd, transacties die niet passen worden '+ meer'
+      const fixed = (hol ? 1 : 0) + (d === payDay ? 1 + extras.length : 0), shown = fixed + items.length > 4 ? Math.max(0, 3 - fixed) : items.length;
       return `<button type="button" class="day ${d === today ? 'today' : ''} ${d === calDay ? 'sel' : ''} ${hol ? 'holiday' : ''} ${away ? 'abroad' : ''}" data-cal-day="${d}" aria-label="${d} ${lower(m)}${hol ? `, ${hol}` : ''}${away ? ', buitenland' : ''}: ${items.length} transacties">
         <b>${d}</b>
         ${hol ? `<span class="ev hol"><span>${hol}</span></span>` : ''}
         ${d === payDay ? `<span class="ev pay"><span>Loon</span><span>${pay}</span></span>${extras.map(([l, v]) => `<span class="ev pay"><span>${l}</span><span>${euro(v)}</span></span>`).join('')}` : ''}
-        ${items.slice(0, 5).map(e => `<span class="ev ${e.paid ? 'done' : 'open'}"><span>${esc(e.name)}</span><span>${euro(e.amount)}</span></span>`).join('')}
-        ${items.length > 5 ? `<small class="more">+${items.length - 5} meer</small>` : ''}
+        ${items.slice(0, shown).map(e => `<span class="ev ${e.paid ? 'done' : 'open'}"><span>${esc(e.name)}</span><span>${euro(e.amount)}</span></span>`).join('')}
+        ${items.length > shown ? `<small class="more">+${items.length - shown} meer</small>` : ''}
         ${items.length ? `<small class="sum">${Math.round(total(items))}</small>` : ''}</button>`;
     }).join('');
     const paid = total(y.expenses[m].filter(e => e.paid)), own = byDay[calDay] || [], hol = free[`${m}-${calDay}`];
@@ -747,14 +747,13 @@
       .map(([l, v, color]) => `<span><i style="background:var(${color})"></i>${l} <b>${v}</b></span>`).join('');
     const group = (cls, title, list) => list.length ? `<div class="day-group ${cls}"><div class="line title"><span>${title}</span><span>${euro(total(list))}</span></div>
         ${list.map(e => `<div class="line"><span>${esc(e.name)}<small>${esc(categoryOf(e.name))}</small></span><b class="num">${euro(e.amount)}</b></div>`).join('')}</div>` : '';
-    $('calDayInfo').innerHTML = `<h2>${calDay} ${lower(m)}</h2>
+    $('calDayInfo').innerHTML = `<div class="head"><h2>${calDay} ${lower(m)}</h2><button type="button" class="btn soft" data-cal-open>Transacties</button></div>
+      <label class="day-abroad"><i></i><span>Buitenland</span><input type="checkbox" data-cal-abroad ${away ? 'checked' : ''}></label>
       ${hol ? `<p class="hol-name">${hol} (feestdag)</p>` : ''}
       ${calDay === payDay ? `<div class="line"><span>Loon van ${lower(payMonth)}${payYear ? '' : `<small>${year - 1} staat niet in Finora</small>`}</span><b>${pay}</b></div>${extras.map(([l, v]) => `<div class="line"><span>${l}</span><b>${euro(v)}</b></div>`).join('')}` : ''}
       ${group('open', 'Te betalen', own.filter(e => !e.paid))}${group('done', 'Betaald', own.filter(e => e.paid))}
       ${!own.length && calDay !== payDay ? '<p class="note">Niets gepland op deze dag.</p>' : ''}
-      ${manual ? `<p class="note">In Activiteit & loon staat ${fmt(abroadDays, 0)} ingevuld bij Dagen buitenland. Een dag markeren vervangt dat aantal.</p>` : ''}
-      <div class="actions"><button type="button" class="btn ${away ? 'plain' : 'soft'}" data-cal-abroad>${away ? 'Buitenland verwijderen' : 'Markeer als buitenland'}</button>
-      <button type="button" class="btn soft" data-cal-open>Open transacties</button></div>`;
+      ${manual ? `<p class="note">In Activiteit & loon staat ${fmt(abroadDays, 0)} ingevuld bij Dagen buitenland. Een dag markeren vervangt dat aantal.</p>` : ''}`;
   }
   // Markeert de gekozen dag; het aantal gemarkeerde dagen telt mee als Dagen buitenland
   function toggleAbroad() {
@@ -763,19 +762,20 @@
     y.months[selectedMonth].activity.abroadDays = y.abroad[selectedMonth].length;
     renderAll();
   }
-  function shiftMonth(step) {
-    const next = selectedMonth + step, year = selectedYear + Math.floor(next / 12);
-    if (!data.years[year]) return;
-    selectedYear = year;
-    selectedMonth = (next + 12) % 12;
-    renderAll();
-  }
   // Zet één knop van een groep aan, ook voor schermlezers
   const pick = (group, match) => group.querySelectorAll('button').forEach(b => { const on = match(b); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   function showView(view) {
     pick($('ovTabs'), b => b.dataset.ov === view);
     $('overviewPanel').querySelectorAll('[data-view]').forEach(el => el.classList.toggle('hidden', el.dataset.view !== view));
+    placeMonthStrip();
     keepView();
+  }
+  // Eén maandkeuze voor alle pagina's: bovenaan, en in het jaaroverzicht onder de tabs van de kalender
+  function placeMonthStrip() {
+    const strip = $('monthStrip'), tab = document.querySelector('.navbtn.active').dataset.tab, cal = tab === 'overview' && $('ovTabs').querySelector('.on')?.dataset.ov === 'cal';
+    if (cal) $('ovTabs').after(strip); else document.querySelector('.page-head').append(strip);
+    strip.classList.toggle('hidden', !cal && (tab === 'overview' || tab === 'settings'));
+    renderMonthStrip();
   }
   // Onthoudt per tabblad waar je was, zodat herladen je niet terugzet op vandaag
   function keepView() {
@@ -1252,7 +1252,7 @@
     document.querySelectorAll('.tabpanel').forEach(p => p.classList.toggle('hidden', p.id !== tab + 'Panel'));
     document.querySelectorAll('.navbtn[data-tab]').forEach(b => { b.classList.toggle('active', b.dataset.tab === tab); b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false'); });
     $('yearControl').classList.toggle('hidden', tab === 'settings');
-    $('monthStrip').classList.toggle('hidden', tab === 'overview' || tab === 'settings');
+    placeMonthStrip();
     $('pageTitle').textContent = PAGES[tab];
     renderAll();
   }
@@ -1462,8 +1462,6 @@
   $('yearSummary').onpointermove = $('yearSummary').onpointerdown = e => showShare(shareAt(e));
   $('yearSummary').onpointerleave = e => { if (e.pointerType === 'mouse') showShare(-1); };
   $('yearRows').onclick = e => { const btn = e.target.closest('tr')?.querySelector('[data-open-month]'); if (btn) { selectedMonth = Number(btn.dataset.openMonth); switchTab('payroll'); } };
-  $('calPrevBtn').onclick = () => shiftMonth(-1);
-  $('calNextBtn').onclick = () => shiftMonth(1);
   $('calTodayBtn').onclick = () => { const now = new Date(); selectedYear = now.getFullYear(); selectedMonth = now.getMonth(); calDay = now.getDate(); renderAll(); };
   $('calendarGrid').onclick = e => { const btn = e.target.closest('[data-cal-day]'); if (btn) { calDay = Number(btn.dataset.calDay); keepFocus(renderCalendar); } };
   $('calDayInfo').onclick = e => { if (e.target.closest('[data-cal-abroad]')) toggleAbroad(); else if (e.target.closest('[data-cal-open]')) switchTab('expenses'); };
