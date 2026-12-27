@@ -138,6 +138,14 @@ input[type="checkbox"] { width:17px; height:17px; flex:none; accent-color:var(--
 .check > span:first-child { margin:0; }
 .fields { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, var(--min, 220px)), 1fr)); gap:14px var(--gap); align-items:end; }
 .fields.tight { --min:140px; gap:12px; }
+/* Naam links, veld en eenheid rechts, zoals de regels van de loonberekening */
+.input-rows label { display:grid; grid-template-columns:minmax(0,1fr) 120px 40px; gap:0 8px; align-items:center; min-height:43px; padding:4px 0; border-top:1px solid var(--line); font-size:var(--t3); font-weight:400; }
+.input-rows label > span:first-child { margin:0; line-height:1.3; }
+.input-rows :is(.field, .combo, .select-trigger) { height:34px; }
+.input-rows input:not([type="checkbox"]) { text-align:right; }
+.input-rows .select { grid-column:2 / -1; }
+.input-rows.wide label { grid-template-columns:minmax(0,1fr) minmax(0,1.4fr); }
+.input-rows.wide input { text-align:left; }
 .select { position:relative; display:inline-block; width:100%; max-width:100%; vertical-align:middle; }
 .select.fit { width:auto; }
 .select select { display:none; }
@@ -171,7 +179,8 @@ th.num, td.num { text-align:right; }
 
 /* ---------- Jaaroverzicht ---------- */
 #ovTabs { margin-bottom:var(--gap); }
-.two { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap:var(--gap); }
+.two { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, var(--min, 420px)), 1fr)); gap:var(--gap); }
+.two.three { --min:340px; }
 .split { display:flex; height:14px; margin:16px 0 8px; border-radius:9px; overflow:hidden; background:var(--net); }
 #yearSummary > .card { display:flex; flex-direction:column; }
 #yearSummary .note { margin-top:10px; }
@@ -238,7 +247,7 @@ th.num, td.num { text-align:right; }
 .cal-body { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--gap); align-items:start; }
 .cal-nav { display:flex; justify-content:center; align-items:center; gap:10px; margin-bottom:12px; }
 .cal-nav b { min-width:150px; text-align:center; font-size:var(--t4); }
-.cal-nav .btn { width:36px; padding:0; font-size:18px; }
+.cal-nav .btn.plain { width:36px; padding:0; font-size:18px; }
 .cal-grid { display:grid; grid-template-columns:repeat(7, minmax(0,1fr)); gap:6px; }
 .cal-week { margin-bottom:6px; text-align:center; font-size:var(--t2); font-weight:600; color:var(--muted); }
 /* Hoogte: datum plus vijf regels van 24px (regel en tussenruimte) */
@@ -328,7 +337,7 @@ th.num, td.num { text-align:right; }
 #settingsPanel > .seg { margin-bottom:var(--gap); }
 .subpanel h2 + .note { margin-top:2px; }
 .subpanel h2 { margin-bottom:0; }
-.subpanel :is(h2, .note) + :is(.fields, .actions) { margin-top:14px; }
+.subpanel :is(h2, .note) + :is(.fields, .actions, .input-rows) { margin-top:14px; }
 .settings-hint { margin-top:14px; }
 .accent-row { display:flex; align-items:center; gap:12px; height:40px; }
 .swatch { width:28px; height:28px; padding:0; border:3px solid var(--surface); border-radius:50%; box-shadow:0 0 0 1px var(--line); }
@@ -398,6 +407,7 @@ th.num, td.num { text-align:right; }
 .modal { width:min(500px, 100%); padding:22px; border:1px solid var(--line); border-radius:16px; background:var(--surface); }
 .modal .note { margin:4px 0 14px; }
 .modal form, .modal .fields { margin-top:14px; }
+#expenseScopeNote { margin:12px 0 0; }
 .modal .buttons { display:flex; gap:8px; margin-top:18px; }
 .modal .buttons .btn { flex:1; min-height:40px; }
 .modal .check { margin-top:14px; font-size:14px; }

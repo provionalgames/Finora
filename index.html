@@ -7,7 +7,7 @@
   <meta name="description" content="Persoonlijke loon- en budgetplanner voor bedienden (PC 200)">
   <link rel="icon" id="favicon" type="image/svg+xml" href="icons/favicon.svg?v=2">
   <script async src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js" integrity="sha384-dug+JxfBvklEQdJ4AYuBBAIScUz0bVN73xpy273gcAwHjb3qI0fXmuYNaNfdyYJG" crossorigin="anonymous"></script>
-  <link rel="stylesheet" href="css/styles.css?v=20">
+  <link rel="stylesheet" href="css/styles.css?v=25">
 </head>
 <body>
   <header class="topbar">
@@ -74,6 +74,7 @@
             <button type="button" id="calPrevBtn" class="btn plain" aria-label="Vorige maand">‹</button>
             <b id="calMonth"></b>
             <button type="button" id="calNextBtn" class="btn plain" aria-label="Volgende maand">›</button>
+            <button type="button" id="calTodayBtn" class="btn soft">Vandaag</button>
           </div>
           <div class="cal-grid cal-week"><span>Ma</span><span>Di</span><span>Wo</span><span>Do</span><span>Vr</span><span>Za</span><span>Zo</span></div>
           <div id="calendarGrid" class="cal-grid"></div>
@@ -91,11 +92,11 @@
         <div class="stack">
           <div class="card">
             <div class="head"><h2>Activiteit</h2><span class="pill" id="activityMonthPill"></span></div>
-            <div class="fields tight" id="activityInputs"></div>
+            <div class="input-rows" id="activityInputs"></div>
           </div>
           <div class="card">
             <div class="head"><div><h2>Looninvoer</h2><p class="note">Een waarde wordt bewaard als je het veld verlaat of op Enter drukt.</p></div></div>
-            <div class="fields tight" id="salaryInputs"></div>
+            <div class="input-rows" id="salaryInputs"></div>
           </div>
         </div>
         <div class="card">
@@ -222,19 +223,34 @@
         </div>
       </div>
 
-      <div id="subtab-belgianLaw" class="subpanel card hidden">
-        <h2>Loon en profiel</h2>
-        <p class="note">Vul alleen kinderen in die fiscaal bij jou ten laste zijn. Een kind met een handicap telt dubbel.</p>
-        <div class="fields" style="--min:260px">
-          <label><span>Betaaldag loon</span><select id="settingSalaryPayout"><option value="day">Vaste dag</option><option value="first">Eerste werkdag van de maand</option></select></label>
-          <label id="salaryDayWrap"><span>Vaste dag (1–31)</span><input id="settingSalaryDay" class="field" inputmode="numeric"></label>
-          <label><span>Burgerlijke staat</span><select id="settingMarital"><option value="single">Alleenstaand</option><option value="married">Gehuwd of samenwonend, partner met inkomen</option><option value="mono">Gehuwd of samenwonend, partner zonder inkomen</option></select></label>
-          <label><span>Kinderen ten laste</span><input id="settingDependents" class="field" inputmode="numeric"></label>
-          <label><span id="holidayCapLabel">Vakantieplafond (uren)</span><input id="settingHolidayCap" class="field" inputmode="decimal"></label>
-          <label><span>Maand ecocheques</span><select id="settingEcoMonth"></select></label>
-          <label><span>Maand jaarlijkse premie</span><select id="settingPremiumMonth"></select></label>
+      <div id="subtab-belgianLaw" class="subpanel two three hidden">
+        <div class="card">
+          <h2>Gezin</h2>
+          <p class="note">Bepaalt je bedrijfsvoorheffing</p>
+          <div class="input-rows wide">
+            <label><span>Burgerlijke staat</span><select id="settingMarital"><option value="single">Alleenstaand</option><option value="married">Gehuwd of samenwonend, partner met inkomen</option><option value="mono">Gehuwd of samenwonend, partner zonder inkomen</option></select></label>
+            <label><span>Kinderen ten laste</span><input id="settingDependents" class="field" inputmode="numeric"></label>
+          </div>
+          <p class="note settings-hint">Vul alleen kinderen in die fiscaal bij jou ten laste zijn. Een kind met een handicap telt dubbel.</p>
         </div>
-        <p class="note settings-hint">De maanden van ecocheques en premie gelden voor alle jaren. De bedragen pas je aan in Activiteit &amp; loon, in de gekozen maand.</p>
+        <div class="card">
+          <h2>Loon en verlof</h2>
+          <p class="note">Wanneer je loon komt en hoeveel verlof je hebt</p>
+          <div class="input-rows wide">
+            <label><span>Betaaldag loon</span><select id="settingSalaryPayout"><option value="day">Vaste dag</option><option value="first">Eerste werkdag</option></select></label>
+            <label id="salaryDayWrap"><span>Vaste dag (1–31)</span><input id="settingSalaryDay" class="field" inputmode="numeric"></label>
+            <label><span id="holidayCapLabel">Vakantieplafond (uren)</span><input id="settingHolidayCap" class="field" inputmode="decimal"></label>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Extra's</h2>
+          <p class="note">In welke maand je ze krijgt, voor alle jaren</p>
+          <div class="input-rows wide">
+            <label><span>Ecocheques</span><select id="settingEcoMonth"></select></label>
+            <label><span>Jaarlijkse premie</span><select id="settingPremiumMonth"></select></label>
+          </div>
+          <p class="note settings-hint">De bedragen pas je aan in Activiteit &amp; loon, in de gekozen maand.</p>
+        </div>
       </div>
 
       <div id="subtab-limits" class="subpanel hidden">
@@ -273,11 +289,16 @@
           <label><span>Categorie</span><select id="expenseCat"></select></label>
           <label><span>Frequentie</span><select id="expenseFreq"></select></label>
         </div>
-        <div class="fields tight" style="--min:110px">
+        <div class="fields tight">
           <label><span>Bedrag (€)</span><input class="field" id="expenseAmount" inputmode="decimal" required></label>
+          <label id="expenseScopeWrap"><span>Toepassen op</span><select id="expenseScope"></select></label>
+        </div>
+        <div class="fields tight" style="--min:110px">
+          <label id="expenseMonthWrap"><span>Maand</span><select id="expenseMonth"></select></label>
           <label><span>Vervaldag (1–31)</span><input class="field" id="expenseDueDay" inputmode="numeric"></label>
           <label><span>Betaaldag (1–31)</span><input class="field" id="expensePaidDay" inputmode="numeric"></label>
         </div>
+        <p class="note" id="expenseScopeNote" aria-live="polite"></p>
         <label class="check"><input id="expensePaid" type="checkbox">Markeer als betaald</label>
         <div class="buttons"><button type="button" class="btn plain" data-close>Annuleren</button><button class="btn primary">Opslaan</button></div>
       </form>
@@ -312,6 +333,6 @@
     </div>
   </div>
 
-  <script src="js/app.js?v=21"></script>
+  <script src="js/app.js?v=25"></script>
 </body>
 </html>
