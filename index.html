@@ -7,7 +7,7 @@
   <meta name="description" content="Persoonlijke loon- en budgetplanner voor bedienden (PC 200)">
   <link rel="icon" id="favicon" type="image/svg+xml" href="icons/favicon.svg?v=2">
   <script async src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js" integrity="sha384-dug+JxfBvklEQdJ4AYuBBAIScUz0bVN73xpy273gcAwHjb3qI0fXmuYNaNfdyYJG" crossorigin="anonymous"></script>
-  <link rel="stylesheet" href="css/styles.css?v=32">
+  <link rel="stylesheet" href="css/styles.css?v=35">
 </head>
 <body>
   <header class="topbar">
@@ -53,9 +53,8 @@
             <div class="key"><span><i style="background:var(--net)"></i>Nettoloon</span><span><i style="background:var(--paid)"></i>Betaald</span><span><i style="background:var(--open)"></i>Te betalen</span></div>
           </div>
           <div class="card upcoming">
-            <div class="head"><div><h2>Komende transacties</h2><p class="note" id="upcomingSub"></p></div></div>
+            <div class="head"><div><h2>Komende transacties</h2><p class="note" id="upcomingSub"></p></div><button type="button" id="viewAllTransactionsBtn" class="btn soft">Alles bekijken</button></div>
             <ul id="upcomingList"></ul>
-            <button type="button" id="viewAllTransactionsBtn" class="btn plain">Alle transacties bekijken</button>
           </div>
         </div>
       </div>
@@ -333,6 +332,6 @@
     </div>
   </div>
 
-  <script src="js/app.js?v=31"></script>
+  <script src="js/app.js?v=33"></script>
 </body>
 </html>

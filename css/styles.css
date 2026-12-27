@@ -206,7 +206,15 @@ th.num, td.num { text-align:right; }
 .cash > .card { display:flex; flex-direction:column; }
 .chart-box { position:relative; flex:1 0 260px; margin-bottom:12px; }
 .chart-box canvas { position:absolute; inset:0; }
-#upcomingList { --row:56px; flex:none; height:calc(5 * var(--row)); overflow-y:auto; scrollbar-width:thin; margin:0 -12px 12px 0; padding-right:12px; }
+.chart-tip { position:absolute; z-index:2; min-width:200px; padding:12px 14px; border:1px solid var(--line); border-radius:12px; background:var(--surface); box-shadow:0 12px 28px rgba(15,23,42,.18); font-size:var(--t2); pointer-events:none; visibility:hidden; opacity:0; transition:opacity .15s; }
+.chart-tip.show { visibility:visible; opacity:1; }
+.chart-tip strong { display:block; margin-bottom:6px; font-size:var(--t3); }
+.chart-tip div { display:flex; align-items:center; gap:8px; padding:3px 0; color:var(--muted); }
+.chart-tip i { width:10px; height:10px; border-radius:3px; }
+.chart-tip b { margin-left:auto; padding-left:16px; color:var(--ink); white-space:nowrap; }
+.chart-tip b.neg { color:var(--open-text); }
+.chart-tip .rest { margin-top:5px; padding-top:8px; border-top:1px solid var(--line); }
+#upcomingList { --row:56px; flex:none; height:calc(5 * var(--row)); overflow-y:auto; scrollbar-width:thin; margin:0 -12px 0 0; padding-right:12px; }
 #upcomingList li { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; gap:12px; align-items:center; height:var(--row); border-top:1px solid var(--line); }
 #upcomingList li:first-child { border-top:0; }
 #upcomingList .empty { display:grid; grid-template-columns:1fr; height:100%; padding:0; }
@@ -214,7 +222,12 @@ th.num, td.num { text-align:right; }
 /* Hoogstens twee regels: een lange naam neemt de plaats van de frequentie in */
 #upcomingList .name { max-height:2.6em; overflow:hidden; overflow-wrap:anywhere; line-height:1.3; }
 #upcomingList .name small { display:block; }
-#upcomingList .btn { min-height:30px; padding:4px 10px; font-size:var(--t2); }
+/* Rondje zoals bij Transacties: leeg = nog te doen, groen vinkje bij aanwijzen */
+.pay-btn { display:inline-flex; align-items:center; gap:7px; min-height:32px; padding:4px 12px 4px 7px; border:1px solid var(--input-border); border-radius:99px; background:none; color:var(--muted); font-size:var(--t2); font-weight:500; white-space:nowrap; transition:background .15s, border-color .15s, color .15s; }
+.pay-btn i { display:grid; place-items:center; width:18px; height:18px; border:2px solid var(--input-border); border-radius:50%; color:transparent; transition:inherit; }
+.pay-btn svg { width:10px; height:10px; fill:none; stroke:currentColor; stroke-width:4; stroke-linecap:round; stroke-linejoin:round; }
+.pay-btn:is(:hover, :focus-visible, :active) { border-color:var(--paid); background:color-mix(in srgb, var(--paid) 12%, transparent); color:var(--paid-text); }
+.pay-btn:is(:hover, :focus-visible, :active) i { border-color:var(--paid); background:var(--paid); color:#fff; }
 .empty { padding:24px 0; text-align:center; color:var(--muted); }
 
 /* Maandoverzicht: tabel op een breed scherm, kaarten op een smal scherm */
@@ -436,6 +449,7 @@ footer { display:flex; flex-wrap:wrap; align-items:center; justify-content:cente
 }
 @media (min-width:1100px) {
   .cash { grid-template-columns:minmax(0,7fr) minmax(0,4fr); }
+  .chart-box { flex-basis:230px; }
   .cal-body { grid-template-columns:minmax(0,1fr) 300px; }
   #calDayInfo { padding:0 0 0 var(--gap); border-top:0; border-left:1px solid var(--line); }
 }

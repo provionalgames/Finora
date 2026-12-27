@@ -608,7 +608,7 @@
         <span class="when">${formatDayMonth(u.year, u.month, u.dueDay)}</span>
         <span class="name" title="${esc(u.name)}">${esc(u.name)}<small>${esc(FREQ_LABELS[u.freq])}</small></span>
         <b class="num">${euro(u.amount)}</b>
-        <button type="button" class="btn soft" data-upcoming-pay="${u.year}:${u.month}:${esc(u.id)}" aria-label="Markeer ${esc(u.name)} als betaald">Betaald</button></li>`).join('')
+        <button type="button" class="pay-btn" data-upcoming-pay="${u.year}:${u.month}:${esc(u.id)}" title="Markeer als betaald" aria-label="Betaald: ${esc(u.name)}"><i>${ICONS.check}</i>Betaald</button></li>`).join('')
       || `<li class="empty">${!byMonth ? 'Niets te betalen in deze periode.' : yr().expenses[selectedMonth].length ? 'Alles is betaald.' : 'Nog geen transacties deze maand.'}</li>`;
   }
   // Opbouw van het nettoloon van een maand, plus wat er uitgaat
@@ -643,9 +643,25 @@
       <tbody>${rows.map((r, i) => `<tr class="${selectedYear === now.getFullYear() && i === now.getMonth() ? 'now' : ''}"><th scope="row"><button type="button" data-open-month="${i}">${MONTHS[i]}</button>${leave(r)}</th>${cells(r, r.extras.map(([l, v]) => r.extras.length > 1 ? `${l} ${euro(v)}` : l).join('<br>'))}</tr>`).join('')}</tbody>
       <tfoot><tr><th scope="row">Heel ${selectedYear}${leave(sum)}</th>${cells(sum, '')}</tr></tfoot>`;
   }
+  // Kaartje bij de grafiek: de maand met dezelfde kleuren en bedragen als de legende
+  function showChartTip({ chart: c, tooltip }) {
+    const box = c.canvas.parentElement, i = tooltip.dataPoints?.[0]?.dataIndex;
+    let tip = box.querySelector('.chart-tip');
+    if (!tip) { tip = document.createElement('div'); tip.className = 'chart-tip'; box.append(tip); }
+    tip.classList.toggle('show', !!tooltip.opacity && i !== undefined);
+    if (!tooltip.opacity || i === undefined) return;
+    const [net, paid, open] = c.data.datasets.map(d => d.data[i]), left = round2(net - paid - open);
+    const row = (l, v, color) => `<div><i style="background:var(${color})"></i><span>${l}</span><b>${euro(v)}</b></div>`;
+    tip.innerHTML = `<strong>${MONTHS[i]} ${selectedYear}</strong>${row('Nettoloon', net, '--net')}${row('Betaald', paid, '--paid')}${row('Te betalen', open, '--open')}<div class="rest"><span>Over</span><b class="${left < 0 ? 'neg' : ''}">${euro(left)}</b></div>`;
+    // Naast de maand, aan de kant waar plaats is
+    const x = c.scales.x.getPixelForValue(i), half = c.scales.x.width / 24 + 6, right = x + half + tip.offsetWidth <= box.clientWidth;
+    tip.style.left = `${Math.max(0, right ? x + half : x - half - tip.offsetWidth)}px`;
+    tip.style.top = `${c.chartArea.top}px`;
+  }
   function renderChart() {
     chart?.destroy();
     chart = null;
+    document.querySelector('.chart-tip')?.classList.remove('show');
     if (typeof Chart === 'undefined') { if (document.readyState !== 'complete') return; const c = $('yearChart'); if (c) c.parentElement.innerHTML = '<p class="empty">De grafiek is niet beschikbaar zonder internet.</p>'; return; }
     const y = yr(), css = getComputedStyle(document.body);
     // Zet een CSS-kleur (ook een mengkleur) om naar rgb voor de grafiek
@@ -662,17 +678,27 @@
       return `rgb(${pixel.getImageData(0, 0, 1, 1).data.slice(0, 3).join()})`;
     };
     const sums = paid => y.expenses.map(list => total(list.filter(e => !!e.paid === paid)));
-    const set = (label, values, name, stack) => ({ label, data: values, backgroundColor: color(name), stack, borderRadius: 4, maxBarThickness: 22 });
+    const set = (label, values, name, stack) => ({ label, data: values, backgroundColor: color(name), hoverBackgroundColor: color(name), stack, borderRadius: 4, maxBarThickness: 22 });
     Chart.defaults.font.family = css.fontFamily;
     Chart.defaults.font.size = 13;
     Chart.defaults.color = color('--muted');
+    // Zachte achtergrond achter de aangewezen maand
+    const band = color('--surface-2'), hoverBand = { id: 'band', beforeDatasetsDraw(c) {
+      const i = c.tooltip?.opacity ? c.tooltip.dataPoints?.[0]?.dataIndex : undefined;
+      if (i === undefined) return;
+      const { top, height } = c.chartArea, width = c.scales.x.width / 12;
+      c.ctx.save(); c.ctx.fillStyle = band; c.ctx.beginPath();
+      c.ctx.roundRect(c.scales.x.getPixelForValue(i) - width / 2, top, width, height, 8);
+      c.ctx.fill(); c.ctx.restore();
+    } };
     chart = new Chart($('yearChart'), {
       type: 'bar',
+      plugins: [hoverBand],
       data: { labels: MONTHS_SHORT, datasets: [set('Nettoloon', y.months.map((m, i) => monthSalary(m, i, y).net), '--net', 'in'), set('Betaald', sums(true), '--paid', 'uit'), set('Te betalen', sums(false), '--open', 'uit')] },
       options: {
         responsive: true, maintainAspectRatio: false, animation: false,
         interaction: { mode: 'index', intersect: false },
-        plugins: { legend: { display: false }, tooltip: { padding: 12, callbacks: { label: c => ` ${c.dataset.label}: ${euro(c.raw)}` } } },
+        plugins: { legend: { display: false }, tooltip: { enabled: false, external: showChartTip } },
         scales: {
           x: { stacked: true, grid: { display: false }, border: { display: false } },
           y: { stacked: true, beginAtZero: true, border: { display: false }, grid: { color: color('--line') }, ticks: { maxTicksLimit: 5, callback: v => '€ ' + v.toLocaleString('nl-BE') } }
