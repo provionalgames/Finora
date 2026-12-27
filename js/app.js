@@ -256,7 +256,7 @@
   let selectedYear = Math.max(...Object.keys(data.years).map(Number));
   let selectedMonth = new Date().getMonth();
   let calDay = 0;
-  let showTaxDetails = false;
+  let openPay = ''; // regel van de loonberekening die is opengeklapt
   let renameTarget = null;
   let goalEdit = null;
   let chart = null;
@@ -265,8 +265,9 @@
   const allYears = () => Object.keys(data.years).map(Number).sort((a, b) => a - b);
 
   /* ---------- Loonberekening ---------- */
+  const bbszRow = (rows, wage) => rows.filter((r, i) => !i || wage > r[0]).pop();
   function bbszAmount(rows, wage) {
-    const [from, base, rate, min, max] = rows.filter((r, i) => !i || wage > r[0]).pop();
+    const [from, base, rate, min, max] = bbszRow(rows, wage);
     let v = base + rate / 100 * Math.max(0, wage - from);
     if (min) v = Math.max(min, v);
     if (max) v = Math.min(max, v);
@@ -282,13 +283,15 @@
   // Loon waarop RSZ en de bijzondere bijdrage worden berekend, zonder premie
   const rszBase = m => round2((Number(m.pay.gross) || 0) + (m.pay.phoneEnabled ? Number(m.pay.phone) || 0 : 0) + calcOvertime(m).grossPay);
   // Bijzondere bijdrage: voorschot in maand 1 en 2 van het kwartaal, afrekening op het kwartaalloon in maand 3
+  // Geeft ook de tussenstappen terug, voor de uitleg in de loonberekening
   function specialContribution(monthIndex, yObj, bonusGross) {
     const rows = yObj.limits.bbsz[data.law.marital], first = monthIndex - monthIndex % 3;
     const bases = [0, 1, 2].map(i => rszBase(yObj.months[first + i]));
     const month = i => round2(bbszAmount(rows, bases[i]));
-    if (monthIndex % 3 < 2) return month(monthIndex % 3);
+    if (monthIndex % 3 < 2) return { rows, amount: month(monthIndex % 3), average: bases[monthIndex % 3] };
     if (monthIndex === 11) bases[2] += bonusGross;
-    return round2(3 * bbszAmount(rows, (bases[0] + bases[1] + bases[2]) / 3) - month(0) - month(1));
+    const average = (bases[0] + bases[1] + bases[2]) / 3, quarter = 3 * bbszAmount(rows, average), paid = [month(0), month(1)];
+    return { rows, amount: round2(quarter - paid[0] - paid[1]), average, first, bases, quarter: round2(quarter), paid };
   }
   function monthSalary(m, monthIndex, yObj) {
     const p = m.pay, a = m.activity, s = m.settings;
@@ -353,7 +356,7 @@
     const [exemptBonus13, taxBonus13] = extraTax(taxableBonus13, bonusRate, 11);
     const netBonus13 = round2(taxableBonus13 - taxBonus13);
 
-    const bbsz = specialContribution(monthIndex, yObj, grossBonus13);
+    const special = specialContribution(monthIndex, yObj, grossBonus13), bbsz = special.amount;
     const salaryBeforeAllowances = round2(taxableMonthly - withholding + otReduction - bbsz + aftrekNatura + aftrekCarVaa);
     const holidayPayNet = monthIndex === 5 ? netHoliday : 0;
     const bonus13Net = monthIndex === 11 ? netBonus13 : 0;
@@ -368,7 +371,7 @@
 
     const net = round2(salaryBeforeAllowances + abroadAllowance + totalAllowances + holidayPayNet + bonus13Net + ecocheques + premiumNet);
     return {
-      bruto, vaaPhone, vaaAuto, ot, rszBasis, rsz, bbsz, abroadAllowance, taxableMonthly, taxableAnnual, kosten, netTaxableAnnual, s1, s2, s3, s4, basisTax, bvs, annualTax, withholding, otReduction, salaryBeforeAllowances, kmAllowance, homeAllowance, totalAllowances, aftrekNatura, aftrekCarVaa,
+      bruto, vaaPhone, vaaAuto, ot, rszBasis, rsz, bbsz, special, abroadAllowance, taxableMonthly, taxableAnnual, kosten, netTaxableAnnual, s1, s2, s3, s4, basisTax, bvs, annualTax, withholding, otReduction, salaryBeforeAllowances, kmAllowance, homeAllowance, totalAllowances, aftrekNatura, aftrekCarVaa,
       hMonths, bMonths, holidayRate, bonusRate, taxFreeBase, commuteFree, kidReduction, exemptHoliday, exemptBonus13, grossHoliday, rszHoliday, taxableHoliday, taxHoliday, netHoliday, holidayPayNet,
       grossBonus13, rszBonus13, taxableBonus13, taxBonus13, netBonus13, bonus13Net, ecocheques, net,
       grossPremium, rszPremium, taxablePremium, exemptPremium, taxPremium, cutPremium, netPremium, premiumNet,
@@ -856,44 +859,74 @@
     [['gross', 'Bruto maandloon'], ['taxFreeBase', 'Belastingvrije som'], ['phone', 'Telefoon VAA'], ['carVaa', 'Wagen VAA']].forEach(([k, label]) => bindCommitInput($('pay_' + k), v => { p[k] = v; save(label, `${k === 'taxFreeBase' && !v ? 'Bedrag van het jaar' : euro(v)} ${when}`); }));
     [['phoneEnabled', 'Telefoon VAA'], ['carVaaEnabled', 'Wagen VAA']].forEach(([k, label]) => $('pay_' + k).onchange = e => { p[k] = e.target.checked; save(label, `Telt ${p[k] ? '' : 'niet '}mee ${when}`); });
 
+    // Uitleg per regel. Een regel is [naam, bedrag, soort], een tekst is een tussentitel
+    const euro4 = n => '€ ' + n.toLocaleString('nl-BE', { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+    const step = s => typeof s === 'string' ? `<h4>${s}</h4>` : `<div class="${s[2] || ''}"><span>${s[0]}</span><span>${typeof s[1] === 'string' ? s[1] : `${s[1] < 0 ? '− ' : s[2] === 'plus' ? '+ ' : ''}${euro(Math.abs(s[1]))}`}</span></div>`;
+    // Optelling: het eerste bedrag, wat erbij of eraf gaat, en het resultaat
+    const sum = (first, list, label, result) => [first, ...list.filter(([, v]) => v).map(([l, v]) => [l, v, 'plus']), [label, result, 'sum']];
+    const slip = list => list.map(([l, v, cls]) => [l, v, /total/.test(cls) ? 'sum' : '']);
+    const rate = pct => `Bedrijfsvoorheffing (${fmt(pct)}%)`, hours = `${fmt(a.otHours, 0)} uur`, wage = hourly(m), used = [c.s1, c.s2, c.s3, c.s4].filter(v => v > 0);
+    const holidayRows = [['Bruto (92% × pro rata)', c.grossHoliday], ['RSZ-bijdrage (13,07% op 85%)', -c.rszHoliday, 'min'], ['Belastbaar', c.taxableHoliday, 'subtotal'], ...(c.exemptHoliday ? [['Vrij van voorheffing (kinderen)', c.exemptHoliday]] : []), [rate(c.holidayRate), -c.taxHoliday, 'min'], ['Geschat netto', c.netHoliday, 'total']];
+    const bonus13Rows = [['Bruto (100% × pro rata)', c.grossBonus13], ['RSZ-bijdrage (13,07%)', -c.rszBonus13, 'min'], ['Belastbaar', c.taxableBonus13, 'subtotal'], ...(c.exemptBonus13 ? [['Vrij van voorheffing (kinderen)', c.exemptBonus13]] : []), [rate(c.bonusRate), -c.taxBonus13, 'min'], ['Geschat netto', c.netBonus13, 'total']];
+    const premiumRows = [['Bruto', c.grossPremium], ['RSZ-bijdrage (13,07%)', -c.rszPremium, 'min'], ['Belastbaar', c.taxablePremium, 'subtotal'], ...(c.exemptPremium ? [['Vrij van voorheffing (kinderen)', c.exemptPremium]] : []), [rate(c.bonusRate), -c.taxPremium, 'min'], ['Sociale inhouding', -c.cutPremium, 'min'], ['Geschat netto', c.netPremium, 'total']];
+    const taxSteps = ['1. Belastbaar inkomen per jaar',
+      [`12 × ${c.commuteFree ? `(${euro(c.taxableMonthly)} − ${euro(c.commuteFree)} vrij woon-werkverkeer)` : euro(c.taxableMonthly)}`, c.taxableAnnual],
+      ['Forfaitaire beroepskosten', -c.kosten], ['Netto belastbaar', c.netTaxableAnnual, 'sum'],
+      '2. Belasting per jaar',
+      [used.length > 1 ? `Schijf 1 tot ${used.length}<small>${used.map(euro).join(' + ')}</small>` : 'Schijf 1', c.basisTax],
+      [`Belastingvrije som (${fmt(y.limits.r1)}%)`, -c.bvs], ...(c.kidReduction ? [['Kinderen ten laste', -c.kidReduction]] : []), ['Jaarbelasting', c.annualTax, 'sum'],
+      '3. Per maand', [`${euro(c.annualTax)} : 12`, c.withholding, 'sum']];
+    const normalPay = round2(wage * a.otHours), reduction = round2(normalPay * 0.5775);
+    const reductionSteps = [[`${hours} × ${euro4(wage)} uurloon`, normalPay], [`${euro(normalPay)} × 57,75%`, reduction, c.otReduction < reduction ? '' : 'sum'],
+      ...(c.otReduction < reduction ? [['Hoogstens de bedrijfsvoorheffing zelf', c.otReduction, 'sum']] : [])];
+    // Schijf van de bijzondere bijdrage in woorden, met het minimum of maximum als dat geldt
+    const sp = c.special, spAmount = bbszAmount(sp.rows, sp.average);
+    const spLabel = (() => {
+      const [from, base, pct, min, max] = bbszRow(sp.rows, sp.average), plain = base + pct / 100 * Math.max(0, sp.average - from);
+      if (!pct) return base ? `Vast bedrag boven ${euro(from)}` : 'Geen bijdrage op dit loon';
+      return `${base ? euro(base) + ' + ' : ''}${fmt(pct)}% boven ${euro(from)}${min && plain < min ? `<small>Minimum ${euro(min)}</small>` : max && plain > max ? `<small>Maximum ${euro(max)}</small>` : ''}`;
+    })();
+    const specialSteps = sp.paid ? ['1. Gemiddeld loon van het kwartaal',
+      ...sp.bases.map((v, i) => [MONTHS[sp.first + i] + (sp.first + i === 11 && c.grossBonus13 ? ', met eindejaarspremie' : ''), v]),
+      [`${euro(sp.bases.reduce((t, v) => t + v, 0))} : 3`, sp.average, 'sum'],
+      '2. Bijdrage voor het kwartaal', [spLabel, euro4(spAmount)], [`3 × ${euro4(spAmount)}`, sp.quarter, 'sum'],
+      '3. Al betaald', ...sp.paid.map((v, i) => [MONTHS[sp.first + i], -v]), [c.bbsz < 0 ? `Terug in ${lower(selectedMonth)}` : `Nog in ${lower(selectedMonth)}`, Math.abs(c.bbsz), 'sum']]
+      : [['RSZ-basis', sp.average], [spLabel, c.bbsz, 'sum']];
     const rows = [
       ['Bruto en RSZ', 0, 'group'],
       ['Bruto maandloon', c.bruto],
-      !relance && ['Overuren', c.ot.grossPay, 'plus'],
+      !relance && ['Overuren', c.ot.grossPay, 'plus', c.ot.grossPay && [[`Uurloon: ${euro(c.bruto)} : 164,67 uur`, euro4(wage)], ['Met toeslag van 50%', euro4(round4(wage * 1.5))], [`${hours} × ${euro4(round4(wage * 1.5))}`, c.ot.grossPay, 'sum']]],
       p.phoneEnabled && ['Telefoon VAA', c.vaaPhone, 'plus'],
-      ['RSZ-basis', c.rszBasis],
-      ['RSZ-bijdrage (13,07%)', -c.rsz, 'min'],
+      ['RSZ-basis', c.rszBasis, '', sum(['Bruto maandloon', c.bruto], [['Overuren', c.ot.grossPay], ['Telefoon VAA', c.vaaPhone]], 'RSZ-basis', c.rszBasis)],
+      ['RSZ-bijdrage (13,07%)', -c.rsz, 'min', [[`${euro(c.rszBasis)} × 13,07%`, c.rsz, 'sum']]],
       p.carVaaEnabled && ['Wagen VAA', c.vaaAuto, 'plus'],
-      ['Belastbaar loon', c.taxableMonthly, 'subtotal'],
+      ['Belastbaar loon', c.taxableMonthly, 'subtotal', sum(['RSZ-basis', c.rszBasis], [['RSZ-bijdrage', -c.rsz], ['Wagen VAA', c.vaaAuto]], 'Belastbaar loon', c.taxableMonthly)],
       ['Belastingen en inhoudingen', 0, 'group'],
-      ['Bedrijfsvoorheffing', -c.withholding, 'min'],
-      ...(showTaxDetails ? [
-        ...(c.commuteFree ? [['Vrij woon-werkverkeer (per maand)', -c.commuteFree]] : []), ['Bruto belastbaar jaarloon', c.taxableAnnual], ['Forfaitaire beroepskosten', -c.kosten], ['Netto belastbaar jaarinkomen', c.netTaxableAnnual],
-        ['Belasting schijf 1', c.s1], ['Belasting schijf 2', c.s2], ['Belasting schijf 3', c.s3], ['Belasting schijf 4', c.s4],
-        ['Totale basisbelasting', c.basisTax], [`Aftrek belastingvrije som (${fmt(y.limits.r1)}%)`, -c.bvs], ...(c.kidReduction ? [['Vermindering kinderen ten laste', -c.kidReduction]] : []), ['Jaarbelasting', c.annualTax]
-      ].map(([l, v]) => [l, v, 'detail']) : []),
-      !relance && ['Vermindering bedrijfsvoorheffing', c.otReduction, 'plus'],
-      ['Bijzondere bijdrage sociale zekerheid', -c.bbsz, c.bbsz < 0 ? 'plus' : 'min'],
+      ['Bedrijfsvoorheffing', -c.withholding, 'min', taxSteps],
+      !relance && ['Vermindering bedrijfsvoorheffing', c.otReduction, 'plus', c.otReduction && reductionSteps],
+      ['Bijzondere bijdrage sociale zekerheid', -c.bbsz, c.bbsz < 0 ? 'plus' : 'min', specialSteps],
       p.phoneEnabled && ['Telefoon VAA', c.aftrekNatura, 'min'],
       p.carVaaEnabled && ['Wagen VAA', c.aftrekCarVaa, 'min'],
-      ['Loon vóór vergoedingen', c.salaryBeforeAllowances, 'subtotal'],
+      ['Loon vóór vergoedingen', c.salaryBeforeAllowances, 'subtotal', sum(['Belastbaar loon', c.taxableMonthly], [['Bedrijfsvoorheffing', -c.withholding], ['Vermindering bedrijfsvoorheffing', c.otReduction], ['Bijzondere bijdrage', -c.bbsz], ['Telefoon VAA', c.aftrekNatura], ['Wagen VAA', c.aftrekCarVaa]], 'Loon vóór vergoedingen', c.salaryBeforeAllowances)],
       ['Vergoedingen en resultaat', 0, 'group'],
-      relance && ['Vrijwillige overuren (netto)', c.ot.relanceNet, 'plus'],
-      ['Vergoeding buitenland', c.abroadAllowance, 'plus'],
-      c.kmAllowance > 0 && ['Kilometervergoeding', c.kmAllowance, 'plus'],
+      relance && ['Vrijwillige overuren (netto)', c.ot.relanceNet, 'plus', c.ot.relanceNet && [[`Uurloon: ${euro(c.bruto)} : 164,67 uur`, euro4(wage)], [`${hours} × ${euro4(wage)}`, c.ot.relanceNet, 'sum']]],
+      ['Vergoeding buitenland', c.abroadAllowance, 'plus', c.abroadAllowance && [[`${fmt(a.abroadDays, 0)} ${Number(a.abroadDays) === 1 ? 'dag' : 'dagen'} × ${euro(m.settings.abroadDay)}`, c.abroadAllowance, 'sum']]],
+      c.kmAllowance > 0 && ['Kilometervergoeding', c.kmAllowance, 'plus', [[`${fmt(a.km, 0)} km × ${euro(m.settings.kmComp)}`, c.kmAllowance, 'sum']]],
       c.homeAllowance > 0 && ['Thuiswerkvergoeding', c.homeAllowance, 'plus'],
-      selectedMonth === 5 && ['Netto dubbel vakantiegeld', c.holidayPayNet, 'plus'],
+      selectedMonth === 5 && ['Netto dubbel vakantiegeld', c.holidayPayNet, 'plus', c.holidayPayNet && slip(holidayRows)],
       c.ecocheques > 0 && ['Ecocheques', c.ecocheques, 'plus'],
-      selectedMonth === data.bonusMonths.premium && ['Netto jaarlijkse premie', c.premiumNet, 'plus'],
-      selectedMonth === 11 && ['Netto eindejaarspremie', c.bonus13Net, 'plus'],
-      ['Netto salaris', c.net, 'total']
+      selectedMonth === data.bonusMonths.premium && ['Netto jaarlijkse premie', c.premiumNet, 'plus', c.premiumNet && slip(premiumRows)],
+      selectedMonth === 11 && ['Netto eindejaarspremie', c.bonus13Net, 'plus', c.bonus13Net && slip(bonus13Rows)],
+      ['Netto salaris', c.net, 'total', sum(['Loon vóór vergoedingen', c.salaryBeforeAllowances], [['Vrijwillige overuren', c.ot.relanceNet], ['Vergoeding buitenland', c.abroadAllowance], ['Kilometervergoeding', c.kmAllowance], ['Thuiswerkvergoeding', c.homeAllowance], ['Netto dubbel vakantiegeld', c.holidayPayNet], ['Ecocheques', c.ecocheques], ['Netto jaarlijkse premie', c.premiumNet], ['Netto eindejaarspremie', c.bonus13Net]], 'Netto salaris', c.net)]
     ].filter(Boolean);
-    $('salaryRows').innerHTML = rows.map(r => payRow(r) + (r[0] === 'Bedrijfsvoorheffing' ? `<tr><td colspan="2"><button type="button" id="toggleTax" class="link" aria-expanded="${showTaxDetails}">${showTaxDetails ? 'Verberg berekening per jaar' : 'Toon berekening per jaar'}</button></td></tr>` : '')).join('');
-    $('toggleTax').onclick = () => { showTaxDetails = !showTaxDetails; renderPayroll(); enhanceSelects(); $('toggleTax').focus(); };
+    $('salaryRows').innerHTML = rows.map(([label, value, cls, steps]) => {
+      if (!steps) return payRow([label, value, cls]);
+      const open = openPay === label;
+      return payRow([`<button type="button" class="pay-toggle" data-pay-line="${label}" aria-expanded="${open}" title="${open ? 'Verberg' : 'Toon'} de berekening">${label}</button>`, value, cls]) + (open ? `<tr class="steps"><td colspan="2"><div class="pay-steps">${steps.map(step).join('')}</div></td></tr>` : '');
+    }).join('');
 
-    const rate = pct => `Bedrijfsvoorheffing (${fmt(pct)}%)`;
-    $('holidayPayRows').innerHTML = [['Bruto (92% × pro rata)', c.grossHoliday], ['RSZ-bijdrage (13,07% op 85%)', -c.rszHoliday, 'min'], ['Belastbaar', c.taxableHoliday, 'subtotal'], ...(c.exemptHoliday ? [['Vrij van voorheffing (kinderen)', c.exemptHoliday]] : []), [rate(c.holidayRate), -c.taxHoliday, 'min'], ['Geschat netto', c.netHoliday, 'total']].map(payRow).join('');
-    $('bonus13Rows').innerHTML = [['Bruto (100% × pro rata)', c.grossBonus13], ['RSZ-bijdrage (13,07%)', -c.rszBonus13, 'min'], ['Belastbaar', c.taxableBonus13, 'subtotal'], ...(c.exemptBonus13 ? [['Vrij van voorheffing (kinderen)', c.exemptBonus13]] : []), [rate(c.bonusRate), -c.taxBonus13, 'min'], ['Geschat netto', c.netBonus13, 'total']].map(payRow).join('');
+    $('holidayPayRows').innerHTML = holidayRows.map(payRow).join('');
+    $('bonus13Rows').innerHTML = bonus13Rows.map(payRow).join('');
     // Alleen tonen in de maand waarin ze betaald worden
     const cards = [['holidayCard', 5], ['ecoCard', data.bonusMonths.ecocheques], ['premiumCard', data.bonusMonths.premium], ['bonus13Card', 11]];
     cards.forEach(([id, month]) => $(id).classList.toggle('hidden', selectedMonth !== month));
@@ -901,7 +934,7 @@
     $('ecoInputs').innerHTML = row('Bedrag per jaar', input('bonus_ecocheques', fmt(y.bonuses.ecocheques)), '€');
     $('premiumInputs').innerHTML = row('Bruto premie', input('bonus_premium', fmt(y.bonuses.premium)), '€') + row('Sociale inhouding', input('bonus_premiumCut', fmt(y.bonuses.premiumCut)), '€');
     [['ecocheques', 'Ecocheques'], ['premium', 'Bruto premie'], ['premiumCut', 'Sociale inhouding']].forEach(([k, label]) => bindCommitInput($('bonus_' + k), v => { y.bonuses[k] = v; save(label, `${euro(v)} in ${y.year}`); }));
-    $('premiumRows').innerHTML = [['Bruto', c.grossPremium], ['RSZ-bijdrage (13,07%)', -c.rszPremium, 'min'], ['Belastbaar', c.taxablePremium, 'subtotal'], ...(c.exemptPremium ? [['Vrij van voorheffing (kinderen)', c.exemptPremium]] : []), [rate(c.bonusRate), -c.taxPremium, 'min'], ['Sociale inhouding', -c.cutPremium, 'min'], ['Geschat netto', c.netPremium, 'total']].map(payRow).join('');
+    $('premiumRows').innerHTML = premiumRows.map(payRow).join('');
     [['holidayPayMonths', 'holidayMonths', c.hMonths, 'Vakantiegeld'], ['bonus13Months', 'bonus13Months', c.bMonths, 'Eindejaarspremie']].forEach(([id, k, current, label]) => {
       $(id).innerHTML = Array.from({ length: 13 }, (_, i) => `<option value="${i}" ${i === current ? 'selected' : ''}>${i} / 12</option>`).join('');
       $(id).onchange = e => { y.bonuses[k] = Number(e.target.value); save(label, `${y.bonuses[k]} van 12 maanden in ${y.year}`); };
@@ -1477,6 +1510,15 @@
   $('ovTabs').onclick = e => {
     const view = e.target.dataset.ov;
     if (view) showView(view);
+  };
+  // Eén regel tegelijk open; de aangeklikte regel blijft op dezelfde plaats staan
+  $('salaryRows').onclick = e => {
+    const line = e.target.closest('[data-pay-line]');
+    if (!line) return;
+    const top = line.getBoundingClientRect().top, name = line.dataset.payLine;
+    openPay = openPay === name ? '' : name;
+    keepFocus(() => { renderPayroll(); enhanceSelects(); });
+    $('page').scrollTop += $('salaryRows').querySelector(`[data-pay-line="${name}"]`).getBoundingClientRect().top - top;
   };
   $('rateWarningBtn').onclick = () => { switchTab('settings'); document.querySelector('[data-subtab="limits"]').click(); };
   $('viewAllTransactionsBtn').onclick = () => switchTab('expenses');

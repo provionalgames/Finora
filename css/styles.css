@@ -177,7 +177,24 @@ th.num, td.num { text-align:right; }
 .pay-table td:first-child { color:var(--muted); }
 .pay-table .group th { padding-top:20px; border-top:0; border-bottom:2px solid var(--line); }
 .pay-table .group:first-child th { padding-top:0; }
-.pay-table .detail td:first-child { padding-left:24px; }
+/* Regel die uitklapt: de hele regel is de knop */
+.pay-table tr:has(.pay-toggle) { position:relative; }
+.pay-table tr:has(.pay-toggle):hover { background:var(--surface-2); }
+.pay-toggle { display:inline-flex; align-items:center; gap:10px; padding:0; border:0; background:none; color:inherit; font-weight:inherit; text-align:left; }
+.pay-toggle::before { content:""; position:absolute; inset:0; }
+/* Rustig zolang de regel dicht is, zodat de lijst leesbaar blijft */
+.pay-toggle::after { content:""; flex:none; width:7px; height:7px; opacity:.55; border:solid var(--green-text); border-width:0 2px 2px 0; transform:translateY(-2px) rotate(45deg); }
+tr:hover > td > .pay-toggle::after, .pay-toggle[aria-expanded="true"]::after { opacity:1; }
+.pay-toggle[aria-expanded="true"]::after { transform:translateY(2px) rotate(225deg); }
+.pay-table .steps td { padding:6px 0 8px; border-top:0; }
+.pay-steps { padding:10px 14px; border-radius:10px; background:var(--surface-2); font-size:14px; }
+.pay-steps h4 { margin-top:10px; color:var(--green-text); font-size:var(--t2); font-weight:600; }
+.pay-steps h4:first-child { margin-top:0; }
+.pay-steps > div { display:flex; justify-content:space-between; gap:16px; padding:4px 0; border-top:1px solid var(--line); }
+.pay-steps h4 + div { border-top:0; }
+.pay-steps > div > :last-child { flex:none; color:var(--ink); }
+.pay-steps small { display:block; }
+.pay-steps .sum { color:var(--ink); font-weight:600; }
 .pay-table .min td:last-child { color:var(--open-text); }
 .pay-table .plus td:last-child { color:var(--paid-text); }
 .pay-table :is(.subtotal, .total) td { font-weight:600; color:var(--ink); background:var(--surface-2); }
