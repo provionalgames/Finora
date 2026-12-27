@@ -385,23 +385,38 @@
   }
 
   /* ---------- Meldingen en vensters ---------- */
-  function showToast(msg, undo) {
-    const item = document.createElement('div');
-    item.textContent = msg;
-    if (undo) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'link';
-      btn.textContent = 'Ongedaan maken';
-      btn.onclick = undo;
-      item.append(btn);
-    }
-    $('toastStack').append(item);
-    requestAnimationFrame(() => item.classList.add('show'));
-    const remove = () => { item.classList.remove('show'); setTimeout(() => item.remove(), 200); };
-    item.onclick = remove;
-    setTimeout(remove, undo ? 7000 : 2800);
+  // Melding rechtsonder. type: ok, del, info of warn. Een nieuwe melding over hetzelfde vervangt de vorige
+  function showToast(title, detail = '', { type = 'ok', undo } = {}) {
+    const stack = $('toastStack'), item = document.createElement('div');
+    item.className = type;
+    item.title = 'Klik om te sluiten';
+    item.dataset.about = title;
+    item.innerHTML = `<i>${ICONS[{ ok: 'check', del: 'trash' }[type] || 'info']}</i><p><b>${esc(title)}</b>${detail ? `<small>${esc(detail)}</small>` : ''}</p>${undo ? '<button type="button">Ongedaan maken</button>' : ''}`;
+    let timer;
+    const close = () => { clearTimeout(timer); item.classList.remove('show'); setTimeout(() => item.remove(), 200); };
+    const wait = () => { clearTimeout(timer); timer = setTimeout(close, undo ? 7000 : type === 'ok' ? 3000 : 5000); };
+    item.onclick = close;
+    item.onpointerenter = () => clearTimeout(timer);
+    item.onpointerleave = wait;
+    if (undo) item.querySelector('button').onclick = () => { undo(); item.dataset.undo = ''; showToast(title, 'Ongedaan gemaakt'); };
+    if (undo) item.dataset.undo = '1';
+    // Een melding met 'Ongedaan maken' blijft staan, anders kun je dat niet meer
+    const same = [...stack.children].find(el => el.dataset.about === title && !el.dataset.undo && el.classList.contains('show'));
+    if (same) { same.replaceWith(item); item.classList.add('show'); }
+    else { stack.append(item); requestAnimationFrame(() => item.classList.add('show')); }
+    while (stack.children.length > 3) stack.firstElementChild.remove();
+    wait();
   }
+  // Tekent en bewaart een wijziging en meldt het alleen als er echt iets veranderd is. detail mag een functie zijn: die leest de waarde na het tekenen
+  function save(title, detail, options) {
+    const before = lastStored;
+    renderAll();
+    if (!storageOk) showToast('Niet bewaard', 'De browser blokkeert opslag. Maak een back-up via Instellingen.', { type: 'warn' });
+    else if (lastStored === before) return false;
+    else showToast(title, typeof detail === 'function' ? detail() : detail, options);
+    return true;
+  }
+  const warn = (title, detail) => showToast(title, detail, { type: 'warn' });
   let modalOpener = null;
   const setInert = on => document.querySelectorAll('.topbar, .page-head, main, footer').forEach(el => { el.inert = on; });
   function openModal(id, focusId) {
@@ -572,25 +587,27 @@
     const totalNet = y.months.reduce((t, m, i) => t + monthSalary(m, i, y).net, 0);
     const holidayUsed = y.months.reduce((t, m) => t + (Number(m.activity.holidayHours) || 0), 0);
     const spent = total(costs), saved = total(all) - spent, out = spent + saved, left = totalNet - out;
-    const unpaid = all.filter(e => !e.paid), costsOpen = total(costs.filter(e => !e.paid));
+    const costsOpen = total(costs.filter(e => !e.paid));
     const cap = Number(y.vacation.cap) || 152;
     const cats = CATS.filter(c => c !== 'Sparen').map(c => [c, total(costs.filter(e => categoryOf(e.name) === c))]).sort((a, b) => b[1] - a[1]);
     const sums = y.expenses.map(total), peak = sums.indexOf(Math.max(...sums));
     const pct = v => totalNet > 0 ? Math.max(0, Math.min(100, v / totalNet * 100)) : 0;
-    const parts = [['Betaald', spent - costsOpen, 'var(--paid)'], ['Te betalen', costsOpen, 'var(--open)'], ['Gespaard', saved, 'var(--save)'], ['Over', Math.max(0, left), 'var(--net)']];
+    // Van inkomen naar over: elke balk begint links en toont het aandeel in het nettoloon
+    const step = (label, amount, v, color, cls = '') => `<div class="${cls}"><span>${label}</span><i class="track" aria-hidden="true">${pct(v) ? `<i style="width:${pct(v)}%;background:var(${color})"></i>` : ''}</i><small>${totalNet > 0 ? Math.round(v / totalNet * 100) : 0}%</small><b>${amount}</b></div>`;
+    const steps = [['Betaald', spent - costsOpen, '--paid'], ['Te betalen', costsOpen, '--open'], ['Sparen', saved, '--save']].map(([label, v, color]) => step(label, `${v ? '− ' : ''}${euro(v)}`, v, color)).join('');
     const fact = (label, value, sub) => `<div><span>${label}</span><strong>${value}</strong><small>${sub}</small></div>`;
     const where = [...cats, ['Sparen', saved]], outPct = v => v / (out || 1) * 100;
     shares = where;
     const share = ([c, v]) => `<div class="share"><i style="background:${catColor(c)}"></i><span title="${esc(c)}">${esc(c)}</span><b>${euro(v)}</b><small>${Math.round(outPct(v))}%</small></div>`;
     $('yearSummary').innerHTML = `
-      <div class="card"><h2>Over in ${selectedYear}</h2>
-        <p class="big ${left < 0 ? 'neg' : ''}">${euro(left)}</p><p class="muted">van ${euro(totalNet)} netto inkomen</p>
-        <div class="split" role="img" aria-label="Verdeling van je netto inkomen">${parts.map(([, v, c]) => `<i style="width:${pct(v)}%;background:${c}"></i>`).join('')}</div>
-        <div class="key">${parts.map(([l, v, c]) => `<span><i style="background:${c}"></i>${l} <b>${Math.round(pct(v))}%</b></span>`).join('')}</div>
+      <div class="card">
+        <div class="head"><div><h2>Over in ${selectedYear}</h2><p class="note">Gemiddeld ${euro(left / 12)} per maand</p></div><div class="num"><p class="big ${left < 0 ? 'neg' : ''}">${euro(left)}</p><p class="note">${left < 0 ? 'meer uitgegeven dan je inkomen' : `${Math.round(pct(left))}% van je inkomen`}</p></div></div>
+        <div class="flow">
+          ${step('Netto inkomen', euro(totalNet), totalNet, '--net')}
+          ${steps}
+          ${step('Over', euro(left), left, '--flow-left', left < 0 ? 'rest neg' : 'rest')}
+        </div>
         <div class="facts">
-          ${fact('Uitgaven', euro(spent), `${totalNet > 0 ? Math.round(spent / totalNet * 100) : 0}% van je inkomen`)}
-          ${fact('Nog te betalen', euro(total(unpaid)), `${unpaid.length} ${unpaid.length === 1 ? 'transactie' : 'transacties'}`)}
-          ${fact('Gespaard of gepland', euro(saved), 'via spaardoelen')}
           ${fact('Gemiddeld netto', euro(totalNet / 12), 'per maand')}
           ${fact('Duurste maand', sums[peak] ? euro(sums[peak]) : '-', sums[peak] ? lower(peak) : 'nog geen uitgaven')}
           ${fact('Resterend verlof', `${fmt(Math.max(0, cap - holidayUsed), 0)} u`, `van ${fmt(cap, 0)} u`)}
@@ -760,7 +777,7 @@
     const y = yr(), list = y.abroad[selectedMonth];
     y.abroad[selectedMonth] = list.includes(calDay) ? list.filter(d => d !== calDay) : [...list, calDay].sort((a, b) => a - b);
     y.months[selectedMonth].activity.abroadDays = y.abroad[selectedMonth].length;
-    renderAll();
+    save('Buitenland', `${calDay} ${lower(selectedMonth)} ${selectedYear} ${list.includes(calDay) ? 'niet meer gemarkeerd' : 'gemarkeerd'}`);
   }
   // Zet één knop van een groep aan, ook voor schermlezers
   const pick = (group, match) => group.querySelectorAll('button').forEach(b => { const on = match(b); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
@@ -810,6 +827,9 @@
     const c = monthSalary(m, selectedMonth, y), relance = a.otType === 'relance';
     // Regel met de naam links en het veld met zijn eenheid rechts
     const row = (label, control, unit = '') => `<label><span>${label}</span>${control}${unit ? `<small>${unit}</small>` : ''}</label>`;
+    const when = `in ${lower(selectedMonth)} ${selectedYear}`;
+    const ACTIVITY = [['otHours', 'Overuren', 'uur'], ['holidayHours', 'Verlof', 'uur'], ['abroadDays', 'Buitenland', 'dagen'], ['officeDays', 'Thuiswerk', 'dagen'], ['km', 'Beroepskilometers', 'km']];
+    const RATES = [['abroadDay', 'Buitenland per dag'], ['homeOfficeMonth', 'Thuiswerk per maand'], ['kmComp', 'Vergoeding per km']];
     const input = (id, value, extra = '') => `<input id="${id}" class="field" inputmode="decimal" value="${value}" ${extra}>`;
     const optional = (k, label) => row(label, `<div class="combo"><input id="pay_${k}Enabled" type="checkbox" aria-label="${label} meetellen" ${p[k + 'Enabled'] ? 'checked' : ''}><input id="pay_${k}" type="text" inputmode="decimal" value="${p[k + 'Enabled'] ? fmt(p[k]) : ''}" ${p[k + 'Enabled'] ? '' : 'disabled'}></div>`, '€');
 
@@ -820,21 +840,21 @@
     $('rateWarningText').textContent = `De tarieven voor ${selectedYear} zijn nog niet bevestigd. Het nettoloon is een schatting.`;
     $('activityMonthPill').textContent = `${MONTHS[selectedMonth]} ${selectedYear}`;
     $('activityInputs').innerHTML = row('Soort overuren', `<select id="act_otType"><option value="gross" ${relance ? '' : 'selected'}>Met toeslag</option><option value="relance" ${relance ? 'selected' : ''}>Netto, vrijwillig</option></select>`)
-      + [['otHours', 'Overuren', 'uur'], ['holidayHours', 'Verlof', 'uur'], ['abroadDays', 'Buitenland', 'dagen'], ['officeDays', 'Thuiswerk', 'dagen'], ['km', 'Beroepskilometers', 'km']].map(([k, l, unit]) => row(l, input('act_' + k, fmt(a[k], 0)), unit)).join('');
+      + ACTIVITY.map(([k, l, unit]) => row(l, input('act_' + k, fmt(a[k], 0)), unit)).join('');
     if (y.abroad[selectedMonth].length) {
       const el = $('act_abroadDays');
       el.readOnly = true;
       el.title = 'Geteld uit de kalender. Pas de dagen aan in Jaaroverzicht → Kalender.';
       el.previousElementSibling.textContent = 'Buitenland (kalender)';
     }
-    $('act_otType').onchange = e => { a.otType = e.target.value; renderAll(); };
-    ['otHours', 'abroadDays', 'officeDays', 'holidayHours', 'km'].forEach(k => bindCommitInput($('act_' + k), v => { a[k] = v; renderAll(); }));
+    $('act_otType').onchange = e => { a.otType = e.target.value; save('Soort overuren', `${a.otType === 'relance' ? 'Netto, vrijwillig' : 'Met toeslag'} ${when}`); };
+    ACTIVITY.forEach(([k, label, unit]) => bindCommitInput($('act_' + k), v => { a[k] = v; save(label, `${fmt(v, 0)} ${v === 1 && unit === 'dagen' ? 'dag' : unit} ${when}`); }));
 
     $('salaryInputs').innerHTML = row('Bruto maandloon', input('pay_gross', fmt(p.gross)), '€') + row('Belastingvrije som', input('pay_taxFreeBase', p.taxFreeBase ? fmt(p.taxFreeBase) : '', `placeholder="${fmt(c.taxFreeBase)}" title="Leeg = het bedrag van het jaar"`), '€') + optional('phone', 'Telefoon VAA') + optional('carVaa', 'Wagen VAA')
-      + [['abroadDay', 'Buitenland per dag'], ['homeOfficeMonth', 'Thuiswerk per maand'], ['kmComp', 'Vergoeding per km']].map(([k, l]) => row(l, input('set_' + k, fmt(m.settings[k])), '€')).join('');
-    ['abroadDay', 'homeOfficeMonth', 'kmComp'].forEach(k => bindCommitInput($('set_' + k), v => { m.settings[k] = v; renderAll(); }));
-    ['gross', 'taxFreeBase', 'phone', 'carVaa'].forEach(k => bindCommitInput($('pay_' + k), v => { p[k] = v; renderAll(); }));
-    ['phoneEnabled', 'carVaaEnabled'].forEach(k => $('pay_' + k).onchange = e => { p[k] = e.target.checked; renderAll(); });
+      + RATES.map(([k, l]) => row(l, input('set_' + k, fmt(m.settings[k])), '€')).join('');
+    RATES.forEach(([k, label]) => bindCommitInput($('set_' + k), v => { m.settings[k] = v; save(label, `${euro(v)} ${when}`); }));
+    [['gross', 'Bruto maandloon'], ['taxFreeBase', 'Belastingvrije som'], ['phone', 'Telefoon VAA'], ['carVaa', 'Wagen VAA']].forEach(([k, label]) => bindCommitInput($('pay_' + k), v => { p[k] = v; save(label, `${k === 'taxFreeBase' && !v ? 'Bedrag van het jaar' : euro(v)} ${when}`); }));
+    [['phoneEnabled', 'Telefoon VAA'], ['carVaaEnabled', 'Wagen VAA']].forEach(([k, label]) => $('pay_' + k).onchange = e => { p[k] = e.target.checked; save(label, `Telt ${p[k] ? '' : 'niet '}mee ${when}`); });
 
     const rows = [
       ['Bruto en RSZ', 0, 'group'],
@@ -880,16 +900,17 @@
     $('bonusCards').classList.toggle('hidden', !cards.some(([, month]) => selectedMonth === month));
     $('ecoInputs').innerHTML = row('Bedrag per jaar', input('bonus_ecocheques', fmt(y.bonuses.ecocheques)), '€');
     $('premiumInputs').innerHTML = row('Bruto premie', input('bonus_premium', fmt(y.bonuses.premium)), '€') + row('Sociale inhouding', input('bonus_premiumCut', fmt(y.bonuses.premiumCut)), '€');
-    Object.keys(BONUS_AMOUNTS).forEach(k => bindCommitInput($('bonus_' + k), v => { y.bonuses[k] = v; renderAll(); }));
+    [['ecocheques', 'Ecocheques'], ['premium', 'Bruto premie'], ['premiumCut', 'Sociale inhouding']].forEach(([k, label]) => bindCommitInput($('bonus_' + k), v => { y.bonuses[k] = v; save(label, `${euro(v)} in ${y.year}`); }));
     $('premiumRows').innerHTML = [['Bruto', c.grossPremium], ['RSZ-bijdrage (13,07%)', -c.rszPremium, 'min'], ['Belastbaar', c.taxablePremium, 'subtotal'], ...(c.exemptPremium ? [['Vrij van voorheffing (kinderen)', c.exemptPremium]] : []), [rate(c.bonusRate), -c.taxPremium, 'min'], ['Sociale inhouding', -c.cutPremium, 'min'], ['Geschat netto', c.netPremium, 'total']].map(payRow).join('');
-    [['holidayPayMonths', 'holidayMonths', c.hMonths], ['bonus13Months', 'bonus13Months', c.bMonths]].forEach(([id, k, current]) => {
+    [['holidayPayMonths', 'holidayMonths', c.hMonths, 'Vakantiegeld'], ['bonus13Months', 'bonus13Months', c.bMonths, 'Eindejaarspremie']].forEach(([id, k, current, label]) => {
       $(id).innerHTML = Array.from({ length: 13 }, (_, i) => `<option value="${i}" ${i === current ? 'selected' : ''}>${i} / 12</option>`).join('');
-      $(id).onchange = e => { y.bonuses[k] = Number(e.target.value); renderAll(); };
+      $(id).onchange = e => { y.bonuses[k] = Number(e.target.value); save(label, `${y.bonuses[k]} van 12 maanden in ${y.year}`); };
     });
   }
 
   /* ---------- Transacties ---------- */
   const ICONS = {
+    info: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v6M12 17v.01"/></svg>',
     check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
     edit: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
     trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"/></svg>'
@@ -1028,8 +1049,7 @@
     const entry = { id: '', name, amount: Number(prev?.amount) || 0, freq: prev?.freq || 'monthly', dueDay: prev?.dueDay || 15, paid: false, paidDay: null, every: false };
     if (!entry.amount || STEPS[entry.freq]) return openExpenseModal(entry);
     yr().expenses[selectedMonth].push({ ...entry, id: newId() });
-    renderAll();
-    showToast(`${name} toegevoegd (${euro(entry.amount)})`);
+    save(name, `${euro(entry.amount)} toegevoegd in ${lower(selectedMonth)}`);
   }
   const newId = () => 'e' + Date.now() + Math.random().toString(36).slice(2, 10);
 
@@ -1156,11 +1176,11 @@
 
     $('limitCards').querySelectorAll('details').forEach(d => { d.ontoggle = () => rateOpen[d.open ? 'add' : 'delete'](d.dataset.rate); });
     $('rateEditBtn').onclick = () => { rateEdit = !rateEdit; renderAll(); };
-    $('limitsChecked').onchange = e => { L.checked = e.target.checked; rateEdit = false; renderAll(); };
-    if (showIndex && last) $('applyIndex').onclick = () => { yr().months.forEach(m => { m.pay.gross = next; }); renderAll(); showToast(`Brutoloon ${selectedYear}: ${euro(next)}`); };
+    $('limitsChecked').onchange = e => { L.checked = e.target.checked; rateEdit = false; save(`Tarieven ${selectedYear}`, L.checked ? 'Bevestigd' : 'Nog te controleren'); };
+    if (showIndex && last) $('applyIndex').onclick = () => { yr().months.forEach(m => { m.pay.gross = next; }); save(`Brutoloon ${selectedYear}`, `${euro(next)} in alle maanden`); };
     // Alleen de velden die nu op het scherm staan
-    const bind = (id, save) => { const el = $(id); if (el) bindCommitInput(el, v => { save(v); renderAll(); }); };
-    if (edit) $('limVrijFrom').onchange = e => { L.vrijFrom = Number(e.target.value); renderAll(); };
+    const bind = (id, put) => { const el = $(id); if (el) bindCommitInput(el, v => { put(v); save(el.getAttribute('aria-label'), `${v.toLocaleString('nl-BE')} in de tarieven van ${selectedYear}`); }); };
+    if (edit) $('limVrijFrom').onchange = e => { L.vrijFrom = Number(e.target.value); save('Bedragen in de loop van het jaar', L.vrijFrom < 12 ? `Wijzigen vanaf ${lower(L.vrijFrom)} ${selectedYear}` : `Geen wijziging in ${selectedYear}`); };
     [...TAX_KEYS, 'vrij', 'vrij2', 'hq', 'hq2', 'single', 'single2', 'commute', 'index'].forEach(k => bind('lim_' + k, v => { L[k] = v; }));
     const bindRows = (prefix, rows) => rows.forEach((r, i) => r.forEach((_, j) => bind(`${prefix}_${i}_${j}`, v => { r[j] = v; })));
     bindRows('ex', L.extra);
@@ -1358,16 +1378,16 @@
     try {
       applyData(JSON.parse(await file.text()));
       fileHandle = handle;
-      showToast(`Geladen: ${file.name}`);
+      showToast('Back-up geladen', file.name);
     } catch {
-      showToast('Dit bestand is beschadigd of geen geldig Finora-bestand. Er is niets gewijzigd.');
+      warn('Bestand niet geladen', 'Het is beschadigd of geen Finora-bestand. Er is niets gewijzigd.');
     }
   }
   async function loadFile() {
     if (busy) return;
     if (Date.now() - loadArmed > 5000) {
       loadArmed = Date.now();
-      showToast('Dit vervangt de gegevens in deze browser. Klik nogmaals op Back-up laden om door te gaan.');
+      warn('Dit vervangt al je gegevens', 'Klik nogmaals op Back-up laden om door te gaan.');
       return;
     }
     loadArmed = 0;
@@ -1390,7 +1410,7 @@
     a.href = url; a.download = stampedName();
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    showToast(`Back-up gedownload: ${a.download}`);
+    showToast('Back-up gedownload', a.download);
   }
   async function saveFile() {
     if (busy) return;
@@ -1406,10 +1426,10 @@
       writable = await fileHandle.createWritable();
       await writable.write(text);
       await writable.close();
-      showToast(`Back-up opgeslagen: ${fileHandle.name}`);
+      showToast('Back-up opgeslagen', fileHandle.name);
     } catch (err) {
       writable?.abort?.().catch(() => {});
-      if (err.name !== 'AbortError') showToast('Opslaan mislukt. Controleer de toestemming en probeer opnieuw.');
+      if (err.name !== 'AbortError') warn('Back-up niet opgeslagen', 'Controleer de toestemming en probeer opnieuw.');
     } finally { busy = false; }
   }
 
@@ -1450,7 +1470,7 @@
   const setYear = e => { selectedYear = Number(e.target.value); renderAll(); };
   $('globalYear').onchange = $('limitYear').onchange = setYear;
   document.querySelectorAll('.navbtn[data-tab]').forEach(b => b.onclick = () => switchTab(b.dataset.tab));
-  $('themeToggle').onclick = () => { data.theme = data.theme === 'dark' ? 'light' : 'dark'; renderAll(); };
+  $('themeToggle').onclick = () => { data.theme = data.theme === 'dark' ? 'light' : 'dark'; save('Thema', data.theme === 'dark' ? 'Donker' : 'Licht'); };
   $('monthStrip').onclick = e => { if (e.target.dataset.month) { selectedMonth = Number(e.target.dataset.month); renderAll(); } };
 
   $('ovTabs').onclick = e => {
@@ -1472,8 +1492,7 @@
     const item = data.years[year].expenses[month].find(x => x.id === id.join(':'));
     item.paid = true;
     item.paidDay = clampDay(Number(year), Number(month), new Date().getDate());
-    renderAll();
-    showToast(`${item.name}: betaald`);
+    save(item.name, `Betaald, ${euro(item.amount)}`);
   };
 
   $('expenseNamesList').onclick = e => {
@@ -1506,8 +1525,8 @@
       item.paid = !item.paid;
       item.paidDay = item.paid ? clampDay(selectedYear, selectedMonth, new Date().getDate()) : null;
     }
-    renderAll();
-    showToast(`${item.name}: ${delExp ? 'verwijderd' : item.paid ? 'betaald' : 'onbetaald'}`, delExp && (() => { data.years[year]?.expenses[month].splice(at, 0, item); renderAll(); }));
+    if (delExp) save(item.name, `Verwijderd uit ${lower(month)} ${year}`, { type: 'del', undo: () => { data.years[year]?.expenses[month].splice(at, 0, item); renderAll(); } });
+    else save(item.name, `${item.paid ? 'Betaald' : 'Weer te betalen'}, ${euro(item.amount)}`);
   };
   $('txStatus').onclick = e => {
     if (!e.target.dataset.status) return;
@@ -1531,7 +1550,7 @@
   $('expenseForm').onsubmit = e => {
     e.preventDefault();
     const form = readExpense(), { old, entry, month } = form, name = entry.name, list = yr().expenses[selectedMonth], target = yr().expenses[month];
-    if (!name) return showToast('Vul een naam in');
+    if (!name) return warn('Vul een naam in');
     const plan = repeatPlan(form), undo = [];
     const put = (to, x) => { const item = { ...x, id: newId() }; to.push(item); undo.push(() => { const at = to.indexOf(item); if (at >= 0) to.splice(at, 1); }); };
     const cut = (from, x) => { const at = from.indexOf(x); from.splice(at, 1); undo.push(() => from.splice(at, 0, x)); };
@@ -1544,9 +1563,9 @@
     plan.add.forEach(([to, x]) => put(to, x));
     setCategory(name, $('expenseCat').value);
     closeModals();
-    renderAll();
     const count = 1 + plan.add.length + plan.change.length, wide = count > 1 || plan.remove.length || target !== list;
-    showToast(`${name}: ${old ? 'bijgewerkt' : 'toegevoegd'}${count > 1 ? ` (${count} keer)` : target !== list ? ` in ${lower(month)}` : ''}`, wide && (() => { undo.reverse().forEach(f => f()); undo.length = 0; renderAll(); }));
+    save(name, `${old ? 'Bijgewerkt' : 'Toegevoegd'}${count > 1 ? `, ${count} transacties` : ` in ${lower(month)} ${selectedYear}`}`, { undo: wide && (() => { undo.reverse().forEach(f => f()); undo.length = 0; renderAll(); }) })
+      || showToast(name, 'Niets gewijzigd', { type: 'info' });
   };
   $('copyMonthBtn').onclick = () => {
     const next = selectedMonth + 1, months = MONTHS.map((m, i) => [i, `${m} ${selectedYear}`]);
@@ -1559,15 +1578,15 @@
     const items = yr().expenses[selectedMonth].filter(e => !e.paid && !target.some(x => key(x.name) === key(e.name)));
     items.forEach(e => target.push({ ...e, id: newId() }));
     closeModals();
-    renderAll();
-    showToast(`${items.length} ${items.length === 1 ? 'transactie' : 'transacties'} gekopieerd naar ${lower(month)} ${year}`);
+    save(`${items.length} ${items.length === 1 ? 'transactie' : 'transacties'} gekopieerd`, `Naar ${lower(month)} ${year}`)
+      || showToast('Niets gekopieerd', `Alles is al betaald of staat al in ${lower(month)} ${year}`, { type: 'info' });
   };
 
   $('goalCancel').onclick = () => setGoalForm(null);
   $('goalForm').onsubmit = e => {
     e.preventDefault();
     const name = $('gName').value.trim(), target = parseNum($('gTarget').value), tx = 'Sparen - ' + name;
-    if (!name || target <= 0 || data.goals.some(g => g.id !== goalEdit && key(g.name) === key(name))) return showToast('Kies een unieke naam en een doelbedrag');
+    if (!name || target <= 0 || data.goals.some(g => g.id !== goalEdit && key(g.name) === key(name))) return warn('Kies een unieke naam en een doelbedrag');
     const values = { name, target, start: Math.max(0, parseNum($('gStart').value)), date: $('gDate').value, tx };
     const goal = data.goals.find(g => g.id === goalEdit), old = key(goal?.tx);
     if (goal && key(tx) !== old) {
@@ -1578,7 +1597,7 @@
     if (goal) Object.assign(goal, values);
     else data.goals.push({ id: 'g' + Date.now(), ...values });
     setGoalForm(null);
-    renderAll();
+    save(name, goal ? 'Spaardoel bijgewerkt' : `Spaardoel toegevoegd, ${euro(target)}`);
   };
   $('goalList').onclick = e => {
     const b = e.target.closest('button');
@@ -1593,19 +1612,18 @@
     if (gdel) {
       const at = data.goals.indexOf(g);
       data.goals.splice(at, 1);
-      showToast(`${g.name}: verwijderd`, () => { if (!data.goals.some(x => x.id === g.id)) data.goals.splice(at, 0, g); renderAll(); });
       if (goalEdit === g.id) setGoalForm(null);
+      save(g.name, 'Spaardoel verwijderd', { type: 'del', undo: () => { if (!data.goals.some(x => x.id === g.id)) data.goals.splice(at, 0, g); renderAll(); } });
     } else {
       const amount = parseNum($('dep_' + g.id).value), list = yr().expenses[selectedMonth];
-      if (amount <= 0) return showToast('Vul een bedrag in');
-      if (plan && list.some(x => key(x.name) === key(g.tx))) return showToast('Deze maand staat er al een storting');
+      if (amount <= 0) return warn('Vul een bedrag in');
+      if (plan && list.some(x => key(x.name) === key(g.tx))) return warn(g.name, 'Deze maand staat er al een storting');
       setCategory(g.tx, 'Sparen');
       const paidDay = dep ? clampDay(selectedYear, selectedMonth, new Date().getDate()) : null, planned = dep && list.find(x => !x.paid && key(x.name) === key(g.tx));
       if (planned) Object.assign(planned, { amount: round2(amount), paid: true, paidDay });
       else list.push({ id: newId(), name: g.tx, amount: round2(amount), freq: 'onetime', dueDay: 1, paid: !!dep, paidDay, every: false });
-      showToast(`${g.name}: ${euro(amount)} ${dep ? 'gestort' : 'ingepland'} in ${lower(selectedMonth)}`);
+      save(g.name, `${euro(amount)} ${dep ? 'gestort' : 'ingepland'} in ${lower(selectedMonth)}`);
     }
-    renderAll();
   };
 
   $('settingsTabs').onclick = e => {
@@ -1614,18 +1632,24 @@
     pick($('settingsTabs'), b => b === e.target);
     document.querySelectorAll('.subpanel').forEach(p => p.classList.toggle('hidden', p.id !== 'subtab-' + tab));
   };
-  $('settingTheme').onchange = e => { data.theme = e.target.value; renderAll(); };
+  // Een instelling bewaren; de melding toont de naam en de nieuwe waarde zoals ze op het scherm staan
+  function bindSetting(id, put, title, text = v => v) {
+    const el = $(id);
+    el.onchange = () => { put(el.value); save(title || el.closest('label').querySelector('span').textContent.replace(/ \(.*\)/, ''), () => el.tagName === 'SELECT' ? el.options[el.selectedIndex].text : text(el.value)); };
+  }
+  bindSetting('settingTheme', v => { data.theme = v; });
   $('settingAccent').oninput = e => { data.accent = e.target.value; applyTheme(); persist(); };
-  $('settingAccent').onchange = e => { data.accent = e.target.value; renderAll(); };
-  document.querySelectorAll('button.swatch').forEach(b => b.onclick = () => { data.accent = b.dataset.accent; renderAll(); });
-  $('settingUpcomingFilter').onchange = e => { data.upcomingFilter = e.target.value; renderAll(); };
-  $('settingSalaryPayout').onchange = e => { data.salaryPayout = e.target.value; renderAll(); };
-  $('settingSalaryDay').onchange = e => { data.salaryDay = Math.min(31, Math.max(1, parseInt(e.target.value, 10) || 1)); renderAll(); };
-  $('settingMarital').onchange = e => { data.law.marital = e.target.value; renderAll(); };
-  $('settingEcoMonth').onchange = e => { data.bonusMonths.ecocheques = Number(e.target.value); renderAll(); };
-  $('settingPremiumMonth').onchange = e => { data.bonusMonths.premium = Number(e.target.value); renderAll(); };
-  $('settingDependents').onchange = e => { data.law.dependents = Math.min(20, Math.max(0, parseInt(e.target.value, 10) || 0)); renderAll(); };
-  $('settingHolidayCap').onchange = e => { yr().vacation.cap = Math.max(0, parseNum(e.target.value) || 152); renderAll(); };
+  // Tijdens het kiezen is de kleur al bewaard, dus altijd melden
+  $('settingAccent').onchange = e => { data.accent = e.target.value; save('Accentkleur', 'Aangepast') || showToast('Accentkleur', 'Aangepast'); };
+  document.querySelectorAll('button.swatch').forEach(b => b.onclick = () => { data.accent = b.dataset.accent; save('Accentkleur', 'Aangepast'); });
+  bindSetting('settingUpcomingFilter', v => { data.upcomingFilter = v; }, 'Komende transacties');
+  bindSetting('settingSalaryPayout', v => { data.salaryPayout = v; });
+  bindSetting('settingSalaryDay', v => { data.salaryDay = Math.min(31, Math.max(1, parseInt(v, 10) || 1)); }, 'Betaaldag loon', v => `Dag ${v} van de maand`);
+  bindSetting('settingMarital', v => { data.law.marital = v; });
+  bindSetting('settingEcoMonth', v => { data.bonusMonths.ecocheques = Number(v); });
+  bindSetting('settingPremiumMonth', v => { data.bonusMonths.premium = Number(v); });
+  bindSetting('settingDependents', v => { data.law.dependents = Math.min(20, Math.max(0, parseInt(v, 10) || 0)); });
+  bindSetting('settingHolidayCap', v => { yr().vacation.cap = Math.max(0, parseNum(v) || 152); }, '', v => `${v} uur`);
 
   // Tarieven voor een nieuw jaar: laatste bedragen overnemen, nog te bevestigen
   const nextLimits = (L, year) => YEAR_LIMITS[year] ? makeLimits({ bbsz: structuredClone(L.bbsz) }, null, year) : makeLimits({ ...structuredClone(L), vrij: taxFree(L, 11), hq: L.vrijFrom < 12 ? L.hq2 : L.hq, ...(L.vrijFrom < 12 ? { kids: structuredClone(L.kids2), single: L.single2 } : {}), vrijFrom: 12, index: undefined, checked: undefined }, null, year);
@@ -1641,8 +1665,7 @@
     carryOver(from, year);
     data.years[next] = year;
     selectedYear = next;
-    renderAll();
-    showToast(`Jaar ${next} ${text}`);
+    save(`Jaar ${next}`, text);
   }
   $('addYearBtn').onclick = () => addYear(data.years[Math.max(...allYears())], (next, last) => {
     const year = newYear(next, data.defaults), december = last.months[11];
@@ -1651,7 +1674,7 @@
     year.vacation.cap = last.vacation.cap;
     Object.keys(BONUS_AMOUNTS).forEach(k => { year.bonuses[k] = last.bonuses[k]; });
     return year;
-  }, 'toegevoegd');
+  }, 'Toegevoegd');
   $('duplicateYearBtn').onclick = () => addYear(yr(), (next, from) => {
     const copy = structuredClone(from);
     copy.year = next;
@@ -1659,7 +1682,7 @@
     copy.abroad = copy.abroad.map(() => []); // de datums gelden niet voor het nieuwe jaar, het aantal dagen blijft
     copy.expenses.flat().forEach(e => Object.assign(e, { id: newId(), paid: false, paidDay: null }));
     return copy;
-  }, 'gedupliceerd');
+  }, 'Gedupliceerd');
   $('deleteYearBtn').onclick = () => { $('deleteYearTargetLabel').textContent = $('deleteYearSelect').value; openModal('deleteYearModal'); };
   $('deleteYearConfirm').onclick = () => {
     const year = Number($('deleteYearTargetLabel').textContent);
@@ -1667,26 +1690,24 @@
     delete data.years[year];
     if (selectedYear === year) selectedYear = Math.max(...allYears());
     closeModals();
-    renderAll();
-    showToast(`${year} verwijderd`);
+    save(`Jaar ${year}`, 'Verwijderd', { type: 'del' });
   };
 
   $('addExpenseNameBtn').onclick = () => {
     const name = $('newExpenseNameInput').value.trim();
     if (!name) return;
-    if (findName(name)) return showToast('Deze naam bestaat al');
+    if (findName(name)) return warn(name, 'Deze naam bestaat al');
     setCategory(name, $('newNameCat').value);
     $('newExpenseNameInput').value = '';
-    renderAll();
-    showToast(`${name}: toegevoegd`);
+    save(name, `Toegevoegd aan ${categoryOf(name)}`);
   };
   $('addCatBtn').onclick = () => {
     const name = $('newCatInput').value.trim();
     if (!name) return;
-    if (data.catList.some(c => key(c) === key(name))) return showToast('Deze categorie bestaat al');
+    if (data.catList.some(c => key(c) === key(name))) return warn(name, 'Deze categorie bestaat al');
     data.catList.splice(data.catList.indexOf('Overig'), 0, name);
     $('newCatInput').value = '';
-    renderAll();
+    save(name, 'Categorie toegevoegd');
   };
   const catList = $('settingsExpenseNamesList');
   catList.onclick = e => {
@@ -1697,29 +1718,29 @@
       $('renameNameInput').value = item.name;
       return openModal('renameNameModal', 'renameNameInput');
     }
-    if (Object.values(data.years).some(y => y.expenses.flat().some(x => key(x.name) === key(item.name)))) return showToast('Deze naam is nog in gebruik');
+    if (Object.values(data.years).some(y => y.expenses.flat().some(x => key(x.name) === key(item.name)))) return warn(item.name, 'Deze naam is nog in gebruik');
     data.catalog.splice(data.catalog.indexOf(item), 1);
-    renderAll();
-    showToast(`${item.name}: verwijderd`);
+    save(item.name, 'Naam verwijderd', { type: 'del' });
   };
   $('renameNameConfirm').onclick = () => {
-    const next = $('renameNameInput').value.trim(), old = key(renameTarget.name);
-    if (!next) return showToast('Vul een naam in');
-    if (findName(next) && findName(next) !== renameTarget) return showToast('Deze naam bestaat al');
+    const next = $('renameNameInput').value.trim(), before = renameTarget.name, old = key(before);
+    if (!next) return warn('Vul een naam in');
+    if (findName(next) && findName(next) !== renameTarget) return warn(next, 'Deze naam bestaat al');
     Object.values(data.years).forEach(y => y.expenses.flat().forEach(e => { if (key(e.name) === old) e.name = next; }));
     data.goals.forEach(g => { if (key(g.tx) === old) g.tx = next; });
     renameTarget.name = next;
     closeModals();
-    renderAll();
-    showToast(`Naam gewijzigd: ${next}`);
+    save(next, `Hernoemd, was ${before}`);
   };
   catList.addEventListener('change', e => {
     const from = CATS[e.target.dataset.catName], to = e.target.value.trim();
-    if (to && !data.catList.some(c => key(c) === key(to) && c !== from)) {
-      data.catalog.filter(c => categoryOf(c.name) === from).forEach(c => { c.category = to; });
-      data.catList[data.catList.indexOf(from)] = to;
+    if (!to || data.catList.some(c => key(c) === key(to) && c !== from)) {
+      renderAll();
+      return to ? warn(to, 'Deze categorie bestaat al') : warn('Vul een naam in');
     }
-    renderAll();
+    data.catalog.filter(c => categoryOf(c.name) === from).forEach(c => { c.category = to; });
+    data.catList[data.catList.indexOf(from)] = to;
+    save(to, `Categorie hernoemd, was ${from}`);
   });
   let dragIdx = null;
   const markDrop = card => catList.querySelectorAll('.cat-card').forEach(c => c.classList.toggle('over', c === card));
@@ -1739,9 +1760,10 @@
     const card = e.target.closest('[data-drop-cat]');
     if (!card || dragIdx === null) return;
     e.preventDefault();
-    data.catalog[dragIdx].category = CATS[card.dataset.dropCat];
+    const item = data.catalog[dragIdx];
+    item.category = CATS[card.dataset.dropCat];
     dragIdx = null;
-    renderAll();
+    save(item.name, `Verplaatst naar ${item.category}`);
   });
   catList.addEventListener('dragend', () => { dragIdx = null; markDrop(null); });
 
@@ -1790,7 +1812,7 @@
       if (data.years[year]) selectedYear = year;
       selectedMonth = month;
       renderAll();
-      showToast('Bijgewerkt vanuit een ander tabblad');
+      showToast('Bijgewerkt', 'Gewijzigd in een ander tabblad', { type: 'info' });
     } catch { /* ongeldige waarde: negeren */ }
   });
 
@@ -1826,7 +1848,7 @@
     catch {
       // Niets overschrijven zonder kopie
       try { localStorage.setItem(STORE_KEY + '_beschadigd', stored); } catch { /* opslag vol of geblokkeerd */ }
-      showToast('De bewaarde gegevens konden niet worden gelezen. Een kopie is apart bewaard.');
+      warn('Gegevens niet gelezen', 'Een kopie is apart bewaard in deze browser.');
     }
   }
   document.querySelectorAll('.seg').forEach(g => pick(g, b => b.classList.contains('on')));
@@ -1843,8 +1865,8 @@
     if (old && !stored) {
       $('oldDataBtn').classList.remove('hidden');
       $('oldDataBtn').onclick = () => {
-        try { applyData(JSON.parse(old)); $('oldDataBtn').classList.add('hidden'); showToast('Overgenomen en bewaard in deze browser.'); }
-        catch { showToast('Oude gegevens konden niet worden gelezen'); }
+        try { applyData(JSON.parse(old)); $('oldDataBtn').classList.add('hidden'); showToast('Gegevens overgenomen', 'Bewaard in deze browser'); }
+        catch { warn('Oude gegevens konden niet worden gelezen'); }
       };
     }
   } catch { /* opslag niet beschikbaar */ }
