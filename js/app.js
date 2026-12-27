@@ -7,11 +7,12 @@
   const FREQ_LABELS = { monthly: 'Maandelijks', quarterly: 'Driemaandelijks', biannually: 'Halfjaarlijks', annually: 'Jaarlijks', onetime: 'Eenmalig' };
   const STEPS = { monthly: 1, quarterly: 3, biannually: 6, annually: 12 }; // om de hoeveel maanden een transactie terugkomt
   const PAGES = { overview: 'Jaaroverzicht', payroll: 'Activiteit & loon', expenses: 'Transacties', savings: 'Spaardoelen', settings: 'Instellingen' };
-  const CATS = ['Wonen','Auto','Verzekering','Nutsvoorzieningen','Abonnementen','Gezondheid','Belastingen','Winkelen & verzorging','Overig'];
+  const CATS = ['Wonen','Auto','Verzekering','Nutsvoorzieningen','Abonnementen','Gezondheid','Belastingen','Winkelen','Verzorging','Overig'];
+  const OLD_SHOPPING = 'Winkelen & verzorging'; // vroeger één categorie, sanitize() splitst ze
   const RENAMED = { 'Mortgage':'Hypotheek','Tv/internet':'TV & internet','Car - fuel':'Auto - Brandstof','Car - inscurance':'Auto - Verzekering','Car - Inspection':'Auto - Keuring','Road tax':'Verkeersbelasting','City tax':'Gemeentebelasting','State tax':'Staatsbelasting','Trash service':'Afvalophaling','Haircut':'Kapper' };
   const DEFAULT_NAMES = ['Hypotheek of huur','Elektriciteit','Water','Afvalophaling','TV & internet','Spotify','Kredietkaart','Familiale verzekering','Brandverzekering','Auto - Verzekering','Auto - Brandstof','Auto - Onderhoud','Auto - Keuring','Verkeersbelasting','Gemeentebelasting','Staatsbelasting','Onroerende voorheffing','Ziekenfonds - Ledenbijdrage','Winkelen','Kapper'];
   const DEFAULT_CATS = [...CATS];
-  const CAT_COLORS = ['#8b5cf6','#f59e0b','#06b6d4','#ec4899','#84cc16','#f97316','#14b8a6','#a16207','#6366f1','#d946ef'];
+  const CAT_COLORS = ['#8b5cf6','#f59e0b','#06b6d4','#ec4899','#84cc16','#f97316','#14b8a6','#a16207','#fda4af','#6366f1','#d946ef'];
   // Per jaar: ecocheques, bruto jaarlijkse premie cao en de sociale inhouding daarop
   const BONUS_AMOUNTS = { ecocheques: 250, premium: 330.84, premiumCut: 2.53 };
   const BONUS_MONTHS = { ecocheques: 5, premium: 6 }; // standaard juni en juli, aan te passen in Instellingen
@@ -102,7 +103,8 @@
     if (/elektr|water|afval|trash|gas/.test(n)) return 'Nutsvoorzieningen';
     if (/spotify|internet|netflix|kredietkaart|creditkaart/.test(n)) return 'Abonnementen';
     if (/ziekenfonds|mutualiteit|lens|apotheek|dokter/.test(n)) return 'Gezondheid';
-    if (/winkel|kapper/.test(n)) return 'Winkelen & verzorging';
+    if (/kapper|barbier|drogist|schoonheid|verzorging/.test(n)) return 'Verzorging';
+    if (/winkel/.test(n)) return 'Winkelen';
     return 'Overig';
   }
   const catOptions = sel => CATS.map(c => `<option value="${esc(c)}" ${c === sel ? 'selected' : ''}>${esc(c)}</option>`).join('');
@@ -242,7 +244,8 @@
     (Array.isArray(d.catalog) ? d.catalog : base.catalog).forEach(c => { const n = String(c?.name || '').trim(); if (n && !names.has(key(n))) names.set(key(n), { name: n, category: c.category || guessCategory(n) }); });
     Object.values(d.years).forEach(y => y.expenses.flat().forEach(e => { if (!names.has(key(e.name))) names.set(key(e.name), { name: e.name, category: guessCategory(e.name) }); }));
     d.catalog = [...names.values()];
-    if (Array.isArray(d.catList)) d.catList = [...new Set([...d.catList.filter(Boolean), 'Overig'])];
+    d.catalog.filter(c => c.category === OLD_SHOPPING).forEach(c => { c.category = guessCategory(c.name) === 'Verzorging' ? 'Verzorging' : 'Winkelen'; });
+    if (Array.isArray(d.catList)) d.catList = [...new Set([...d.catList.filter(Boolean).flatMap(c => c === OLD_SHOPPING ? ['Winkelen', 'Verzorging'] : [c]), 'Overig'])];
     if (!d.goals && d.savingsGoal) d.goals = [{ id: 'g1', name: 'Spaardoel', tx: 'Sparen - Spaardoel', target: d.savingsGoal, start: 0 }];
     d.goals = (Array.isArray(d.goals) ? d.goals : []).filter(g => g && g.name && num(g.target) > 0).map((g, i) => ({ id: 'g' + i, ...g, tx: g.tx || 'Sparen - ' + g.name, target: num(g.target), start: num(g.start) }));
     delete d.limits; delete d.savingsGoal; delete d.budgets; delete d.categories; delete d.expenseNames;
@@ -542,6 +545,28 @@
     }).join('');
     return `<svg viewBox="0 0 100 100" aria-hidden="true" stroke-width="${width}">${gap && list.length ? '' : `<circle cx="50" cy="50" r="${r}" style="stroke:var(--line)"/>`}${arcs}</svg>`;
   }
+  // Wijst een deel van de cirkel aan (i = plaats in de lijst, -1 = geen): midden toont naam, percentage en bedrag
+  let shares = [];
+  function showShare(i) {
+    const donut = document.querySelector('.donut');
+    if (!donut || donut.dataset.share === String(i)) return;
+    donut.dataset.share = i;
+    const sum = shares.reduce((t, [, v]) => t + v, 0), [name, value] = shares[i] || [];
+    donut.lastElementChild.innerHTML = name ? `<small>${esc(name)}</small><strong>${(value / (sum || 1) * 100).toLocaleString('nl-BE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%</strong><small>${euro(value)}</small>` : `<strong>${euro(sum)}</strong><small>uitgaven + sparen</small>`;
+    const drawn = shares.filter(([, v]) => v > 0);
+    donut.querySelectorAll('circle').forEach((c, n) => c.classList.toggle('dim', value > 0 && drawn[n] !== shares[i]));
+    document.querySelectorAll('.share').forEach((row, n) => row.classList.toggle('on', n === i));
+  }
+  // Welk deel ligt onder de muis? De cirkel begint bovenaan en loopt met de klok mee
+  function shareAt(e) {
+    const row = e.target.closest('.share'), donut = e.target.closest('.donut');
+    if (row) return [...row.parentElement.children].indexOf(row);
+    if (!donut) return -1;
+    const box = donut.getBoundingClientRect(), x = (e.clientX - box.left) / box.width * 2 - 1, y = (e.clientY - box.top) / box.height * 2 - 1, far = Math.hypot(x, y);
+    if (far > 1 || far < .68) return -1;
+    let left = (Math.atan2(x, -y) / (2 * Math.PI) + 1) % 1 * shares.reduce((t, [, v]) => t + v, 0);
+    return shares.findIndex(([, v]) => v > 0 && (left -= v) < 0);
+  }
   function renderSummary() {
     const y = yr(), all = y.expenses.flat(), costs = all.filter(e => categoryOf(e.name) !== 'Sparen');
     const totalNet = y.months.reduce((t, m, i) => t + monthSalary(m, i, y).net, 0);
@@ -555,7 +580,8 @@
     const parts = [['Betaald', spent - costsOpen, 'var(--paid)'], ['Te betalen', costsOpen, 'var(--open)'], ['Gespaard', saved, 'var(--save)'], ['Over', Math.max(0, left), 'var(--net)']];
     const fact = (label, value, sub) => `<div><span>${label}</span><strong>${value}</strong><small>${sub}</small></div>`;
     const where = [...cats, ['Sparen', saved]], outPct = v => v / (out || 1) * 100;
-    const share = ([c, v]) => `<div class="share"><i style="background:${catColor(c)}"></i><span>${esc(c)}</span><b>${euro(v)}</b><small>${Math.round(outPct(v))}%</small></div>`;
+    shares = where;
+    const share = ([c, v]) => `<div class="share"><i style="background:${catColor(c)}"></i><span title="${esc(c)}">${esc(c)}</span><b>${euro(v)}</b><small>${Math.round(outPct(v))}%</small></div>`;
     $('yearSummary').innerHTML = `
       <div class="card"><h2>Over in ${selectedYear}</h2>
         <p class="big ${left < 0 ? 'neg' : ''}">${euro(left)}</p><p class="muted">van ${euro(totalNet)} netto inkomen</p>
@@ -573,8 +599,7 @@
         <div class="pie">
           <div class="donut" role="img" aria-label="Verdeling van uitgaven en sparen per categorie">${ringSvg(where.map(([c, v]) => [catColor(c), outPct(v)]), 15, .6)}<div><strong>${euro(out)}</strong><small>uitgaven + sparen</small></div></div>
           <div class="pie-list">${where.map(share).join('')}</div>
-        </div>
-        <p class="note">De percentages zijn het aandeel in je uitgaven en sparen samen. Transacties ingevuld in ${y.expenses.filter(l => l.length).length} van 12 maanden.</p></div>`;
+        </div></div>`;
   }
   function renderUpcoming() {
     const byMonth = data.upcomingFilter === 'month', list = getUpcomingExpenses();
@@ -682,7 +707,6 @@
       return `<button type="button" class="day ${d === today ? 'today' : ''} ${d === calDay ? 'sel' : ''} ${hol ? 'holiday' : ''} ${away ? 'abroad' : ''}" data-cal-day="${d}" aria-label="${d} ${lower(m)}${hol ? `, ${hol}` : ''}${away ? ', buitenland' : ''}: ${items.length} transacties">
         <b>${d}</b>
         ${hol ? `<span class="ev hol"><span>${hol}</span></span>` : ''}
-        ${away ? '<span class="ev away"><span>Buitenland</span></span>' : ''}
         ${d === payDay ? `<span class="ev pay"><span>Loon</span><span>${pay}</span></span>${extras.map(([l, v]) => `<span class="ev pay"><span>${l}</span><span>${euro(v)}</span></span>`).join('')}` : ''}
         ${items.slice(0, 5).map(e => `<span class="ev ${e.paid ? 'done' : 'open'}"><span>${esc(e.name)}</span><span>${euro(e.amount)}</span></span>`).join('')}
         ${items.length > 5 ? `<small class="more">+${items.length - 5} meer</small>` : ''}
@@ -690,7 +714,11 @@
     }).join('');
     const paid = total(y.expenses[m].filter(e => e.paid)), own = byDay[calDay] || [], hol = free[`${m}-${calDay}`];
     const away = y.abroad[m].includes(calDay), abroadDays = y.months[m].activity.abroadDays, manual = abroadDays && !y.abroad[m].length;
-    $('calTotals').innerHTML = `<span>Loon van ${lower(payMonth)} <b>${pay}</b></span>${extras.map(([l, v]) => `<span>${l} <b>${euro(v)}</b></span>`).join('')}<span>Betaald <b>${euro(paid)}</b></span><span>Te betalen <b>${euro(total(y.expenses[m]) - paid)}</b></span><span>Buitenland <b>${fmt(abroadDays, 0)} ${abroadDays === 1 ? 'dag' : 'dagen'}</b></span>`;
+    // Totalen van de maand, meteen de legende: dezelfde kleuren als in de dagen
+    const holidayCount = Object.keys(free).filter(k => k.startsWith(m + '-')).length;
+    $('calTotals').innerHTML = [[`Loon van ${lower(payMonth)}`, pay, '--green'], ...extras.map(([l, v]) => [l, euro(v), '--green']), ['Betaald', euro(paid), '--paid'], ['Te betalen', euro(total(y.expenses[m]) - paid), '--open'],
+      ['Buitenland', `${fmt(abroadDays, 0)} ${abroadDays === 1 ? 'dag' : 'dagen'}`, '--abroad'], ...(holidayCount ? [[holidayCount === 1 ? 'Feestdag' : 'Feestdagen', holidayCount, '--holiday']] : [])]
+      .map(([l, v, color]) => `<span><i style="background:var(${color})"></i>${l} <b>${v}</b></span>`).join('');
     const group = (cls, title, list) => list.length ? `<div class="day-group ${cls}"><div class="line title"><span>${title}</span><span>${euro(total(list))}</span></div>
         ${list.map(e => `<div class="line"><span>${esc(e.name)}<small>${esc(categoryOf(e.name))}</small></span><b class="num">${euro(e.amount)}</b></div>`).join('')}</div>` : '';
     $('calDayInfo').innerHTML = `<h2>${calDay} ${lower(m)}</h2>
@@ -1407,6 +1435,8 @@
   };
   $('rateWarningBtn').onclick = () => { switchTab('settings'); document.querySelector('[data-subtab="limits"]').click(); };
   $('viewAllTransactionsBtn').onclick = () => switchTab('expenses');
+  $('yearSummary').onpointermove = $('yearSummary').onpointerdown = e => showShare(shareAt(e));
+  $('yearSummary').onpointerleave = e => { if (e.pointerType === 'mouse') showShare(-1); };
   $('yearRows').onclick = e => { const btn = e.target.closest('tr')?.querySelector('[data-open-month]'); if (btn) { selectedMonth = Number(btn.dataset.openMonth); switchTab('payroll'); } };
   $('calPrevBtn').onclick = () => shiftMonth(-1);
   $('calNextBtn').onclick = () => shiftMonth(1);
