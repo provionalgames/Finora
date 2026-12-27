@@ -753,8 +753,8 @@
       ${group('open', 'Te betalen', own.filter(e => !e.paid))}${group('done', 'Betaald', own.filter(e => e.paid))}
       ${!own.length && calDay !== payDay ? '<p class="note">Niets gepland op deze dag.</p>' : ''}
       ${manual ? `<p class="note">In Activiteit & loon staat ${fmt(abroadDays, 0)} ingevuld bij Dagen buitenland. Een dag markeren vervangt dat aantal.</p>` : ''}
-      <button type="button" class="btn ${away ? 'plain' : 'soft'}" data-cal-abroad>${away ? 'Buitenland verwijderen' : 'Markeer als buitenland'}</button>
-      <button type="button" class="btn soft" data-cal-open>Open transacties</button>`;
+      <div class="actions"><button type="button" class="btn ${away ? 'plain' : 'soft'}" data-cal-abroad>${away ? 'Buitenland verwijderen' : 'Markeer als buitenland'}</button>
+      <button type="button" class="btn soft" data-cal-open>Open transacties</button></div>`;
   }
   // Markeert de gekozen dag; het aantal gemarkeerde dagen telt mee als Dagen buitenland
   function toggleAbroad() {
@@ -808,7 +808,6 @@
   function renderPayroll() {
     const y = yr(), m = y.months[selectedMonth], p = m.pay, a = m.activity;
     const c = monthSalary(m, selectedMonth, y), relance = a.otType === 'relance';
-    const field = (id, label, value) => `<label><span>${label}</span><input id="${id}" class="field" inputmode="decimal" value="${value}"></label>`;
     // Regel met de naam links en het veld met zijn eenheid rechts
     const row = (label, control, unit = '') => `<label><span>${label}</span>${control}${unit ? `<small>${unit}</small>` : ''}</label>`;
     const input = (id, value, extra = '') => `<input id="${id}" class="field" inputmode="decimal" value="${value}" ${extra}>`;
@@ -879,8 +878,8 @@
     const cards = [['holidayCard', 5], ['ecoCard', data.bonusMonths.ecocheques], ['premiumCard', data.bonusMonths.premium], ['bonus13Card', 11]];
     cards.forEach(([id, month]) => $(id).classList.toggle('hidden', selectedMonth !== month));
     $('bonusCards').classList.toggle('hidden', !cards.some(([, month]) => selectedMonth === month));
-    $('ecoInputs').innerHTML = field('bonus_ecocheques', 'Bedrag per jaar (€)', fmt(y.bonuses.ecocheques));
-    $('premiumInputs').innerHTML = field('bonus_premium', 'Bruto premie (€)', fmt(y.bonuses.premium)) + field('bonus_premiumCut', 'Sociale inhouding (€)', fmt(y.bonuses.premiumCut));
+    $('ecoInputs').innerHTML = row('Bedrag per jaar', input('bonus_ecocheques', fmt(y.bonuses.ecocheques)), '€');
+    $('premiumInputs').innerHTML = row('Bruto premie', input('bonus_premium', fmt(y.bonuses.premium)), '€') + row('Sociale inhouding', input('bonus_premiumCut', fmt(y.bonuses.premiumCut)), '€');
     Object.keys(BONUS_AMOUNTS).forEach(k => bindCommitInput($('bonus_' + k), v => { y.bonuses[k] = v; renderAll(); }));
     $('premiumRows').innerHTML = [['Bruto', c.grossPremium], ['RSZ-bijdrage (13,07%)', -c.rszPremium, 'min'], ['Belastbaar', c.taxablePremium, 'subtotal'], ...(c.exemptPremium ? [['Vrij van voorheffing (kinderen)', c.exemptPremium]] : []), [rate(c.bonusRate), -c.taxPremium, 'min'], ['Sociale inhouding', -c.cutPremium, 'min'], ['Geschat netto', c.netPremium, 'total']].map(payRow).join('');
     [['holidayPayMonths', 'holidayMonths', c.hMonths], ['bonus13Months', 'bonus13Months', c.bMonths]].forEach(([id, k, current]) => {
@@ -1061,14 +1060,13 @@
     renderGoalMonths($('gDate').value);
     $('saveKpis').innerHTML = `${ring(saved, target, 'lg')}
       <div><span class="muted">Totaal gespaard</span><p class="big">${euro(saved)}</p><span class="muted">van ${euro(target)} voor ${goals.length} ${goals.length === 1 ? 'doel' : 'doelen'}</span></div>
-      <div class="save-stats">${[['Nog te sparen', sum(goals.map(g => g.left))], ['Nodig per maand', sum(goals.map(g => g.need || 0))], ['Gemiddeld vrij per maand', avg]].map(([l, v]) => `<div><span>${l}</span><strong>${euro(v)}</strong></div>`).join('')}</div>`;
+      <div class="facts">${[['Nog te sparen', sum(goals.map(g => g.left))], ['Nodig per maand', sum(goals.map(g => g.need || 0))], ['Gemiddeld vrij per maand', avg]].map(([l, v]) => `<div><span>${l}</span><strong>${euro(v)}</strong></div>`).join('')}</div>`;
     $('goalList').innerHTML = goals.map(g => { const [cls, text] = status(g), id = esc(g.id); return `<div class="card goal">
-        <div class="goal-top">${ring(g.saved, g.target)}<div><h2>${esc(g.name)}</h2><span class="muted">${euro(g.saved)} van ${euro(g.target)}</span></div></div>
+        <div class="goal-top">${ring(g.saved, g.target)}<div><h2>${esc(g.name)}</h2><span class="muted">${euro(g.saved)} van ${euro(g.target)}</span></div>${iconBtn('gedit', g.id, 'Bewerken', 'edit')}${iconBtn('gdel', g.id, 'Verwijderen', 'trash', 'del')}</div>
         <div class="goal-facts"><div><small>Nog nodig</small><b>${euro(g.left)}</b></div><div><small>Gepland</small><b>${euro(g.planned)}</b></div><div><small>Per maand</small><b>${g.need !== null ? euro(g.need) : '-'}</b></div></div>
         <p class="status ${cls}">${text}</p>
-        <div class="actions"><input class="field" id="dep_${id}" inputmode="decimal" placeholder="Bedrag" aria-label="Bedrag voor ${esc(g.name)}" value="${g.need ? fmt(g.need) : ''}"><button type="button" class="btn primary" data-dep="${id}">Gestort</button><button type="button" class="btn soft" data-plan="${id}">Plan deze maand</button></div>
-        <div class="actions"><button type="button" class="btn plain" data-gedit="${id}">Bewerken</button><button type="button" class="btn plain goal-del" data-gdel="${id}">Verwijderen</button></div></div>`; }).join('')
-      || '<div class="card muted">Nog geen spaardoelen. Voeg er hierboven een toe.</div>';
+        <div class="actions"><input class="field" id="dep_${id}" inputmode="decimal" placeholder="Bedrag" aria-label="Bedrag voor ${esc(g.name)}" value="${g.need ? fmt(g.need) : ''}"><button type="button" class="btn primary" data-dep="${id}">Gestort</button><button type="button" class="btn soft" data-plan="${id}">Plan deze maand</button></div></div>`; }).join('')
+      || '<div class="card empty">Nog geen spaardoelen. Voeg er hierboven een toe.</div>';
   }
   function setGoalForm(goal) {
     goalEdit = goal?.id || null;
@@ -1076,7 +1074,7 @@
     $('gTarget').value = goal ? fmt(goal.target) : '';
     $('gStart').value = goal?.start ? fmt(goal.start) : '';
     renderGoalMonths(goal?.date || '');
-    $('goalSummary').textContent = goal ? 'Spaardoel bewerken' : '+ Nieuw spaardoel';
+    $('goalSummary').textContent = goal ? 'Spaardoel bewerken' : 'Nieuw spaardoel';
     $('goalSubmit').textContent = goal ? 'Wijzigingen opslaan' : 'Doel toevoegen';
     $('goalCancel').classList.toggle('hidden', !goal);
     $('goalForm').parentElement.open = !!goal;
@@ -1175,7 +1173,7 @@
     $('deleteYearBtn').disabled = allYears().length <= 1;
     $('settingTheme').value = data.theme;
     $('settingAccent').value = data.accent;
-    document.querySelectorAll('.swatch').forEach(b => b.classList.toggle('active', b.dataset.accent === data.accent.toLowerCase()));
+    document.querySelectorAll('button.swatch').forEach(b => b.classList.toggle('active', b.dataset.accent === data.accent.toLowerCase()));
     $('settingUpcomingFilter').value = data.upcomingFilter;
     $('settingSalaryPayout').value = data.salaryPayout;
     $('settingSalaryDay').value = data.salaryDay;
@@ -1595,13 +1593,9 @@
       return;
     }
     if (gdel) {
-      if (!b.dataset.sure) {
-        b.dataset.sure = '1';
-        b.textContent = 'Klik nogmaals';
-        setTimeout(() => { delete b.dataset.sure; b.textContent = 'Verwijderen'; }, 4000);
-        return;
-      }
-      data.goals = data.goals.filter(x => x !== g);
+      const at = data.goals.indexOf(g);
+      data.goals.splice(at, 1);
+      showToast(`${g.name}: verwijderd`, () => { if (!data.goals.some(x => x.id === g.id)) data.goals.splice(at, 0, g); renderAll(); });
       if (goalEdit === g.id) setGoalForm(null);
     } else {
       const amount = parseNum($('dep_' + g.id).value), list = yr().expenses[selectedMonth];
@@ -1625,7 +1619,7 @@
   $('settingTheme').onchange = e => { data.theme = e.target.value; renderAll(); };
   $('settingAccent').oninput = e => { data.accent = e.target.value; applyTheme(); persist(); };
   $('settingAccent').onchange = e => { data.accent = e.target.value; renderAll(); };
-  document.querySelectorAll('.swatch').forEach(b => b.onclick = () => { data.accent = b.dataset.accent; renderAll(); });
+  document.querySelectorAll('button.swatch').forEach(b => b.onclick = () => { data.accent = b.dataset.accent; renderAll(); });
   $('settingUpcomingFilter').onchange = e => { data.upcomingFilter = e.target.value; renderAll(); };
   $('settingSalaryPayout').onchange = e => { data.salaryPayout = e.target.value; renderAll(); };
   $('settingSalaryDay').onchange = e => { data.salaryDay = Math.min(31, Math.max(1, parseInt(e.target.value, 10) || 1)); renderAll(); };

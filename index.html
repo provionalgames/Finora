@@ -7,7 +7,7 @@
   <meta name="description" content="Persoonlijke loon- en budgetplanner voor bedienden (PC 200)">
   <link rel="icon" id="favicon" type="image/svg+xml" href="icons/favicon.svg?v=2">
   <script async src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js" integrity="sha384-dug+JxfBvklEQdJ4AYuBBAIScUz0bVN73xpy273gcAwHjb3qI0fXmuYNaNfdyYJG" crossorigin="anonymous"></script>
-  <link rel="stylesheet" href="css/styles.css?v=35">
+  <link rel="stylesheet" href="css/styles.css?v=37">
 </head>
 <body>
   <header class="topbar">
@@ -70,14 +70,14 @@
       <div class="card cal-body hidden" data-view="cal">
         <div>
           <div class="cal-nav">
-            <button type="button" id="calPrevBtn" class="btn plain" aria-label="Vorige maand">‹</button>
-            <b id="calMonth"></b>
-            <button type="button" id="calNextBtn" class="btn plain" aria-label="Volgende maand">›</button>
+            <h2 id="calMonth"></h2>
             <button type="button" id="calTodayBtn" class="btn soft">Vandaag</button>
+            <button type="button" id="calPrevBtn" class="btn plain" aria-label="Vorige maand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+            <button type="button" id="calNextBtn" class="btn plain" aria-label="Volgende maand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
           </div>
           <div class="cal-grid cal-week"><span>Ma</span><span>Di</span><span>Wo</span><span>Do</span><span>Vr</span><span>Za</span><span>Zo</span></div>
           <div id="calendarGrid" class="cal-grid"></div>
-          <div id="calTotals" class="totals"></div>
+          <div id="calTotals" class="key"></div>
         </div>
         <div id="calDayInfo"></div>
       </div>
@@ -109,11 +109,11 @@
           </div>
           <div class="card" id="ecoCard">
             <div class="head"><div><h2>Ecocheques</h2><p class="note">Zonder RSZ en belasting</p></div></div>
-            <div class="fields tight" id="ecoInputs"></div>
+            <div class="input-rows" id="ecoInputs"></div>
           </div>
           <div class="card" id="premiumCard">
             <div class="head"><div><h2>Jaarlijkse premie</h2><p class="note">Premie volgens de cao</p></div></div>
-            <div class="fields tight" id="premiumInputs"></div>
+            <div class="input-rows" id="premiumInputs"></div>
             <table class="pay-table"><tbody id="premiumRows"></tbody></table>
           </div>
           <div class="card" id="bonus13Card">
@@ -153,7 +153,7 @@
     <section id="savingsPanel" class="tabpanel hidden">
       <div class="stack">
         <div class="card save-hero" id="saveKpis"></div>
-        <details class="card new-goal"><summary id="goalSummary">+ Nieuw spaardoel</summary>
+        <details class="card rate-card new-goal"><summary><span><h2 id="goalSummary">Nieuw spaardoel</h2><span class="note">Kies een doelbedrag en eventueel een streefmaand</span></span></summary>
           <form id="goalForm" class="fields">
             <label><span>Naam</span><input id="gName" class="field" required></label>
             <label><span>Doelbedrag (€)</span><input id="gTarget" class="field" inputmode="decimal" required></label>
@@ -180,22 +180,24 @@
       <div id="subtab-defaults" class="subpanel two">
         <div class="card">
           <h2>Weergave</h2>
-          <div class="fields">
+          <p class="note">Thema en kleur van Finora</p>
+          <div class="input-rows wide">
             <label><span>Thema</span><select id="settingTheme"><option value="light">Licht</option><option value="dark">Donker</option></select></label>
-            <div><label for="settingAccent"><span>Accentkleur</span></label>
+            <div class="row"><span>Accentkleur</span>
               <div class="accent-row">
                 <button type="button" class="swatch" style="background:#167c63" data-accent="#167c63" aria-label="Groen"></button>
                 <button type="button" class="swatch" style="background:#2563eb" data-accent="#2563eb" aria-label="Blauw"></button>
                 <button type="button" class="swatch" style="background:#7c3aed" data-accent="#7c3aed" aria-label="Paars"></button>
                 <button type="button" class="swatch" style="background:#c2410c" data-accent="#c2410c" aria-label="Oranje"></button>
-                <input id="settingAccent" type="color" title="Eigen kleur">
+                <input id="settingAccent" type="color" class="swatch" title="Eigen kleur" aria-label="Eigen accentkleur">
               </div>
             </div>
           </div>
         </div>
         <div class="card">
           <h2>Komende transacties</h2>
-          <div class="fields"><label><span>Periode in het jaaroverzicht</span><select id="settingUpcomingFilter"><option value="day">Vandaag</option><option value="week">Komende 7 dagen</option><option value="month">Gekozen maand</option></select></label></div>
+          <p class="note">Welke transacties je in het jaaroverzicht ziet</p>
+          <div class="input-rows wide"><label><span>Periode</span><select id="settingUpcomingFilter"><option value="day">Vandaag</option><option value="week">Komende 7 dagen</option><option value="month">Gekozen maand</option></select></label></div>
         </div>
       </div>
 
@@ -332,6 +334,6 @@
     </div>
   </div>
 
-  <script src="js/app.js?v=33"></script>
+  <script src="js/app.js?v=35"></script>
 </body>
 </html>
