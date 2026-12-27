@@ -1359,7 +1359,8 @@
       catch { storageOk = false; }
     }
     el.classList.toggle('dirty', !storageOk);
-    el.title = el.textContent = storageOk ? 'Automatisch bewaard in deze browser' + (savedAt ? ' · ' + savedAt : '') : 'Niet bewaard: de browser blokkeert opslag. Maak een back-up via Instellingen.';
+    el.title = el.textContent = storageOk ? 'Automatisch bewaard in deze browser' : 'Niet bewaard: de browser blokkeert opslag. Maak een back-up via Instellingen.';
+    $('savedAt').textContent = storageOk && savedAt ? `Laatste wijziging om ${savedAt}` : '';
   }
   function applyData(parsed) {
     const isObject = v => v && typeof v === 'object' && !Array.isArray(v);

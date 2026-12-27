@@ -461,7 +461,7 @@ input.swatch::-moz-color-swatch { border:0; border-radius:50%; }
 .modal .buttons { display:flex; gap:8px; margin-top:18px; }
 .modal .buttons .btn { flex:1; min-height:40px; }
 .modal .check { margin-top:14px; font-size:14px; }
-.toast { position:fixed; right:20px; bottom:20px; z-index:60; display:flex; flex-direction:column; gap:8px; width:min(340px, calc(100vw - 32px)); pointer-events:none; }
+.toast { position:fixed; right:20px; bottom:56px; z-index:60; display:flex; flex-direction:column; gap:8px; width:min(340px, calc(100vw - 32px)); pointer-events:none; }
 .toast > div { --c:var(--paid-text); display:flex; align-items:center; gap:12px; padding:12px 14px; border:1px solid var(--line); border-radius:14px; background:var(--surface); box-shadow:var(--shadow); font-size:14px; line-height:1.35; cursor:pointer; pointer-events:auto; opacity:0; transform:translateY(10px); transition:opacity .18s, transform .18s; }
 .toast .del { --c:var(--open-text); }
 .toast .info { --c:var(--green-text); }
@@ -472,9 +472,12 @@ input.swatch::-moz-color-swatch { border:0; border-radius:50%; }
 .toast b, .toast small { display:block; }
 .toast button { flex:none; padding:7px 10px; border:0; border-radius:8px; background:var(--green-soft); color:var(--green-text); font-size:var(--t2); font-weight:500; }
 .toast > .show { opacity:1; transform:none; }
-footer { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:8px; padding:12px var(--pad); border-top:1px solid var(--line); }
-#fileStatus { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--t2); color:var(--muted); }
-#fileStatus::before { content:""; display:inline-block; width:8px; height:8px; margin-right:7px; border-radius:50%; background:var(--net); }
+/* Zelfde vlak, breedte en marges als de bovenbalk; blijft onderaan staan */
+footer { flex:none; display:flex; align-items:center; gap:8px 16px; min-height:40px; padding:6px var(--pad); background:var(--surface); border-top:1px solid var(--line); font-size:var(--t2); color:var(--muted); }
+#savedAt { margin-left:auto; white-space:nowrap; }
+#fileStatus { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#fileStatus::before { content:""; display:inline-block; width:8px; height:8px; margin-right:7px; border-radius:50%; background:var(--paid); }
+#fileStatus.dirty { white-space:normal; color:var(--ink); }
 #fileStatus.dirty::before { background:#f59e0b; }
 
 /* ---------- Breed scherm ---------- */
@@ -486,6 +489,13 @@ footer { display:flex; flex-wrap:wrap; align-items:center; justify-content:cente
   #expenseNamesList { flex-direction:column; }
 }
 @media (min-width:1100px) {
+  /* Maanden en tabs op de regel van de titel. Vaste breedte voor de titel: de maanden staan op elke pagina op dezelfde plaats */
+  .page-head { flex-wrap:nowrap; }
+  .page-head h1 { flex:0 0 184px; white-space:nowrap; }
+  .page-head #monthStrip { flex:1 1 0; order:1; margin-right:8px; }
+  .page-head #monthStrip button { flex-basis:50px; }
+  .page-head #yearControl { flex:none; order:2; }
+  #ovTabs { --up:56px; position:relative; top:calc(-1 * var(--up)); margin:0 auto calc(var(--gap) - var(--up)); height:40px; }
   .cash { grid-template-columns:minmax(0,7fr) minmax(0,4fr); }
   .chart-box { flex-basis:230px; }
   .cal-body { grid-template-columns:minmax(0,1fr) 300px; }
@@ -519,16 +529,13 @@ footer { display:flex; flex-wrap:wrap; align-items:center; justify-content:cente
 /* Alles wat dichter op elkaar kan, zodat een pagina zonder schuiven past */
 @media (min-width:1100px) and (max-height:1100px) {
   :root { --gap:12px; }
-  .page-head { flex-wrap:nowrap; padding-top:12px; }
-  .page-head #monthStrip { flex:1 1 0; order:1; margin-inline:8px; }
-  .page-head #yearControl { order:2; }
+  .page-head { padding-top:12px; }
   main { padding-block:12px 14px; }
-  footer { padding-block:6px; }
+  footer { min-height:34px; padding-block:4px; }
   .card { padding-block:14px; }
   .rate-card { padding:0; }
   .kpi { padding-block:10px; }
-  /* Tabs van het jaaroverzicht op de regel van de titel */
-  #ovTabs { position:relative; top:-52px; margin:0 auto calc(var(--gap) - 52px); height:40px; }
+  #ovTabs { --up:52px; }
   .share { padding:5px 0; }
   .facts { margin-top:12px; }
   .facts > div { padding-block:8px; }
@@ -572,7 +579,9 @@ footer { display:flex; flex-wrap:wrap; align-items:center; justify-content:cente
   .input-rows :is(.field, .combo, .select-trigger) { height:32px; }
   #expenseNamesList { max-height:calc(100dvh - 252px); }
   #calTotals { margin-top:8px; }
-  /* Meldingen tonen al dat iets bewaard is; de voettekst komt terug als er iets mis is */
+}
+/* Weinig hoogte of een telefoon: meldingen tonen al dat iets bewaard is, de voettekst komt terug als er iets mis is */
+@media (min-width:1100px) and (max-height:900px), (max-width:900px) {
   footer:not(:has(.dirty, button:not(.hidden))) { display:none; }
 }
 
