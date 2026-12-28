@@ -188,63 +188,63 @@ th.num, td.num { text-align:right; }
 .link { padding:0; border:0; background:none; color:var(--green-text); font-size:14px; font-weight:500; text-decoration:underline; text-underline-offset:3px; }
 
 /* ---------- Jaaroverzicht ---------- */
-#ovTabs, #ovTabs + #monthStrip { margin-bottom:var(--gap); }
+#overviewPanel > * + * { margin-top:var(--gap); }
+:is(#yearBar, #monthCards button) { text-align:left; }
+:is(#yearBar, #monthCards button):hover { border-color:var(--green); }
+:is(#yearBar, #monthCards button)[aria-pressed="true"] { border-color:var(--green); box-shadow:inset 0 0 0 1px var(--green); background:var(--green-soft); }
+#yearBar { display:flex; flex-wrap:wrap; align-items:center; gap:8px 34px; width:100%; padding-block:14px; }
+#yearBar small { display:block; }
+#yearBar b { font-size:var(--t4); }
+#yearBar > :first-child b { font-size:var(--t6); line-height:1.25; }
+#yearBar > :first-child b:not(.neg) { color:var(--green-text); }
+#yearBar .go { margin-left:auto; color:var(--green-text); font-size:14px; font-weight:500; }
+#monthCards { display:grid; grid-template-columns:repeat(6, minmax(0,1fr)); gap:10px; }
+#monthCards button { display:grid; gap:7px; padding:12px 14px; }
+#monthCards .top { display:flex; align-items:baseline; justify-content:space-between; gap:6px; }
+#monthCards small { white-space:nowrap; }
+#monthCards small.neg { color:var(--open-text); }
+#monthCards .now { color:var(--green-text); font-weight:600; }
+#monthCards strong { font-size:19px; line-height:1.2; }
+.duo { display:grid; gap:3px; }
+.duo span { display:flex; gap:2px; height:6px; }
+.duo i { border-radius:3px; }
+#overviewPanel > #cardKey { margin-top:10px; }
+#monthView { display:grid; gap:var(--gap); align-items:start; }
+#monthFlow .line { padding:7px 0; border-top:1px solid var(--line); color:var(--muted); }
+#monthFlow .line b { color:var(--ink); font-weight:500; }
+#monthFlow .sum, #monthFlow .sum b { color:var(--ink); font-weight:600; }
+#monthFlow .rest { margin-top:6px; padding:10px 12px; border:0; border-radius:10px; background:var(--green-soft); }
+#monthFlow .rest, #monthFlow .rest b { color:var(--green-text); }
+#monthFlow b.neg { color:var(--open-text); }
+#yearView { display:grid; gap:var(--gap); align-items:start; }
+#yearStats { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:var(--gap); }
+#yearStats .card { padding-block:12px; }
+#yearStats span { display:block; color:var(--muted); font-size:var(--t2); }
+#yearStats strong { margin-right:8px; font-size:var(--t4); }
+#yearStats .link { font-size:inherit; }
+#yearStats .progress { height:6px; margin-top:6px; }
+/* Categorieën als balken: de grootste is de volle breedte */
+#yearCats > div { display:grid; grid-template-columns:28px minmax(0,150px) minmax(40px,1fr) 100px 38px; gap:10px; align-items:center; min-height:42px; border-top:1px solid var(--line); }
+#yearCats .cat-icon { width:28px; height:28px; border-radius:8px; }
+#yearCats .cat-icon svg { width:17px; height:17px; }
+#yearCats span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#yearCats b { font-weight:500; }
+#yearCats small { text-align:right; }
+.meter { height:8px; border-radius:4px; background:var(--surface-2); }
+.meter i { display:block; height:100%; min-width:3px; border-radius:4px; background:var(--c); }
+/* Korte lijst met transacties; schuift in de kaart als ze lang is */
+.tx-mini { --row:52px; max-height:calc(12 * var(--row)); overflow-y:auto; scrollbar-width:thin; margin-right:-12px; padding-right:12px; }
+.tx-mini .tl-row { grid-template-columns:30px 12px 32px minmax(0,1fr) auto 32px; gap:10px; }
+.tx-mini .pay-btn { padding:6px; }
+.pay-done { display:grid; place-items:center; width:32px; color:var(--paid-text); }
+.pay-done svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:3; stroke-linecap:round; stroke-linejoin:round; }
 .two { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, var(--min, 420px)), 1fr)); gap:var(--gap); }
 .two.three { --min:340px; }
-.flow { flex:1; display:grid; grid-template-rows:auto; grid-auto-rows:minmax(37px,1fr); --flow-left:color-mix(in srgb, var(--green) 65%, #fff); }
-.flow > div { display:grid; grid-template-columns:110px minmax(0,1fr) 40px 114px; gap:12px; align-items:center; border-top:1px solid var(--line); }
-.flow span { color:var(--muted); white-space:nowrap; }
-.flow small { text-align:right; }
-.flow b { text-align:right; white-space:nowrap; }
-/* Tweede regel: wat al binnen is en wat nog verwacht wordt */
-.flow em { grid-column:2 / -1; margin-top:-8px; font-style:normal; font-size:var(--t1); line-height:1.3; color:var(--muted); }
-.flow em .link { font-size:inherit; }
-.flow > div:has(em) { padding-block:6px; }
-.track .expected { opacity:.35; }
-.track { position:relative; height:12px; border-radius:6px; background:var(--surface-2); overflow:hidden; }
-.track i { position:absolute; inset:0 auto 0 0; min-width:4px; border-radius:6px; }
-.flow .rest { margin-inline:-10px; padding-inline:10px; border-radius:10px; border-top-color:transparent; background:var(--green-soft); color:var(--green-text); }
-.flow .rest :is(span, small) { color:inherit; }
-.flow .rest span { font-weight:600; }
-.flow .neg b { color:var(--open-text); }
-#yearSummary .facts { flex:none; }
-#yearSummary > .card { display:flex; flex-direction:column; }
 .facts { flex:1; display:grid; grid-auto-rows:1fr; grid-template-columns:repeat(auto-fit, minmax(min(100%, max(150px, 30%)), 1fr)); gap:10px; margin-top:16px; }
 .facts > div, .goal-facts > div { display:flex; flex-direction:column; justify-content:center; padding:12px 14px; border-radius:12px; background:var(--surface-2); }
 .facts strong { font-size:var(--t4); }
-.pie { flex:1; display:flex; flex-wrap:wrap; gap:20px 28px; align-items:center; margin-top:12px; }
-.donut { display:grid; place-items:center; width:200px; height:200px; flex:none; margin-inline:auto; }
-:is(.donut, .donut-ring) > * { grid-area:1 / 1; }
-:is(.donut, .donut-ring) svg { width:100%; height:100%; fill:none; transform:rotate(-90deg); }
-.donut > div { display:flex; flex-direction:column; align-items:center; justify-content:center; width:70%; height:70%; text-align:center; }
-.donut small { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.donut[data-share]:not([data-share="-1"]) strong { font-size:var(--t5); line-height:1.25; }
-.donut circle { transition:opacity .15s; }
-.donut .dim { opacity:.3; }
-.share.on { background:var(--surface-2); }
-.pie-list { flex:1 1 280px; min-width:0; columns:2 306px; column-gap:20px; }
-.share { display:grid; grid-template-columns:22px minmax(0,1fr) auto 34px; gap:8px; align-items:center; padding:7px 0; border-top:1px solid var(--line); break-inside:avoid; }
-/* Vol vlak, zodat de kleur bij het deel van de cirkel past en het icoon ook klein leesbaar is */
-.share .cat-icon { width:22px; height:22px; border:0; border-radius:6px; background:var(--c); color:#14181f; }
-.share .cat-icon svg { width:15px; height:15px; }
-.share span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.share small { text-align:right; }
-.cash { display:grid; gap:var(--gap); margin-top:var(--gap); }
-/* Beide kaarten even hoog: de lijst toont altijd vijf rijen, de grafiek vult de rest */
-.cash > .card { display:flex; flex-direction:column; }
-.chart-box { position:relative; flex:1 0 260px; margin-bottom:12px; }
-.chart-box canvas { position:absolute; inset:0; }
-.chart-tip { position:absolute; z-index:2; min-width:200px; padding:12px 14px; border:1px solid var(--line); border-radius:12px; background:var(--surface); box-shadow:var(--shadow); font-size:var(--t2); pointer-events:none; visibility:hidden; opacity:0; transition:opacity .15s; }
-.chart-tip.show { visibility:visible; opacity:1; }
-.chart-tip strong { display:block; margin-bottom:6px; font-size:var(--t3); }
-.chart-tip div { display:flex; align-items:center; gap:8px; padding:3px 0; color:var(--muted); }
-.chart-tip i { width:10px; height:10px; border-radius:3px; }
-.chart-tip b { margin-left:auto; padding-left:16px; color:var(--ink); white-space:nowrap; }
-.chart-tip b.neg { color:var(--open-text); }
-.chart-tip .rest { margin-top:5px; padding-top:8px; border-top:1px solid var(--line); }
-.upcoming { container-type:inline-size; }
-#upcomingList { --row:56px; flex:none; height:calc(5 * var(--row)); overflow-y:auto; scrollbar-width:thin; margin:0 -12px 0 0; padding-right:12px; }
-#upcomingList .empty { display:grid; place-items:center; height:100%; padding:0; }
+.donut-ring > * { grid-area:1 / 1; }
+.donut-ring svg { width:100%; height:100%; fill:none; transform:rotate(-90deg); }
 /* Tijdlijn van Transacties en Komende transacties: elke rij is even hoog, ook met meer rijen op één dag */
 .tl-row { display:grid; grid-template-columns:30px 12px 32px minmax(0,1fr) auto auto auto; gap:12px; align-items:center; height:var(--row); }
 .tl-day { text-align:center; line-height:1.15; color:var(--ink); }
@@ -312,68 +312,23 @@ th.num, td.num { text-align:right; }
 .pay-btn svg { width:10px; height:10px; fill:none; stroke:currentColor; stroke-width:4; stroke-linecap:round; stroke-linejoin:round; }
 .pay-btn:is(:hover, :focus-visible, :active) { border-color:var(--paid); background:color-mix(in srgb, var(--paid) 12%, transparent); color:var(--paid-text); }
 .pay-btn:is(:hover, :focus-visible, :active) i { border-color:var(--paid); background:var(--paid); color:#fff; }
-/* Smalle kaart: alleen het rondje, zodat de naam plaats houdt */
-@container (max-width:440px) {
-  #upcomingList .tl-row { gap:8px; }
-  .pay-btn { gap:0; padding:6px; font-size:0; }
-}
 .empty { padding:24px 0; text-align:center; color:var(--muted); }
 
-/* Maandoverzicht: tabel op een breed scherm, kaarten op een smal scherm */
-/* Vaste breedtes: de kolommen blijven staan, ook zonder bedragen */
-#yearRows { table-layout:fixed; }
-#yearRows col { width:10%; }
-#yearRows :is(.c-overtime, .c-abroad) { width:9.5%; }
-#yearRows .c-extra { width:16.5%; }
-#yearRows .c-out { width:13.5%; }
-#yearRows .c-left { width:10.5%; }
-#yearRows .c-spent { width:10.5%; }
-#yearRows :is(th, td) { padding:10px 12px; vertical-align:top; }
-#yearRows small { display:block; font-weight:400; line-height:1.4; }
-#yearRows thead :is(th, td) { padding-block:6px; border-top:0; color:var(--muted); font-size:var(--t2); }
-#yearRows .groups th { color:var(--ink); border-bottom:2px solid var(--line); }
-#yearRows .groups .net-col { border-radius:10px 10px 0 0; }
-#yearRows tbody tr { cursor:pointer; }
-#yearRows tbody tr:hover { background:var(--surface-2); }
-#yearRows button { padding:0; border:0; background:none; font-weight:600; text-align:left; }
-#yearRows .now button { color:var(--green-text); }
-#yearRows .now > :first-child { box-shadow:inset 3px 0 var(--green); }
-#yearRows .none { color:var(--muted); }
-#yearRows .net-col { background:var(--surface-2); font-weight:600; }
-#yearRows .left-col { font-weight:600; }
-#yearRows tfoot :is(th, td) { border-top:2px solid var(--input-border); font-weight:600; }
-#yearRows .spent div { display:flex; align-items:center; gap:10px; min-height:24px; }
-#yearRows .spent small { flex:0 0 40px; text-align:right; }
-#yearRows .bar { flex:1; background:var(--net); }
-.bar { position:relative; height:12px; border-radius:6px; overflow:hidden; }
-.bar i { position:absolute; inset:0 auto 0 0; }
-.bar .paid { background:var(--paid); }
-.bar .open { background:var(--open); }
-
 /* ---------- Kalender ---------- */
-.cal-body { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--gap); align-items:start; }
-.cal-nav { display:flex; align-items:center; gap:8px; margin-bottom:12px; }
-.cal-nav h2 { flex:1; }
-.cal-grid { display:grid; grid-template-columns:repeat(7, minmax(0,1fr)); gap:6px; }
+.cal-grid { display:grid; grid-template-columns:repeat(7, minmax(0,1fr)); gap:4px; }
 .cal-week { margin-bottom:6px; text-align:center; font-size:var(--t2); font-weight:600; color:var(--muted); }
-/* Hoogte: datum plus vier regels van 24px (regel en tussenruimte) */
-.day { display:flex; flex-direction:column; gap:3px; min-width:0; min-height:calc(40px + 4 * 24px); padding:6px; border:1px solid var(--line); border-radius:10px; background:none; text-align:left; }
+.day { display:flex; flex-direction:column; align-items:center; gap:2px; min-width:0; min-height:46px; padding:3px 1px; border:1px solid var(--line); border-radius:10px; background:none; }
 .day:hover { background:var(--surface-2); }
 .day.abroad { border-color:color-mix(in srgb, var(--abroad) 45%, transparent); background:color-mix(in srgb, var(--abroad) 13%, transparent); }
-.day.abroad:hover { background:color-mix(in srgb, var(--abroad) 20%, transparent); }
-.day > b { align-self:center; min-width:26px; padding:0 5px; border-radius:99px; text-align:center; font-size:14px; line-height:26px; }
+.day > b { min-width:26px; padding:0 5px; border-radius:99px; text-align:center; font-size:14px; line-height:24px; }
 .day.holiday > b { color:var(--holiday); }
 .day.today > b { background:var(--green); color:var(--on-green); }
 .day.sel { border-color:var(--green); box-shadow:inset 0 0 0 1px var(--green); }
-.ev { display:flex; justify-content:space-between; gap:4px; padding:2px 5px; border-left:3px solid var(--open); border-radius:4px; background:var(--surface-2); font-size:var(--t1); line-height:1.4; }
-.ev > span:first-child { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.ev.done { border-color:var(--paid); }
-.ev.pay { border-color:var(--green); background:var(--green-soft); font-weight:600; }
-.ev.hol { border-color:var(--holiday); color:var(--holiday); font-weight:600; }
-.day small { font-size:var(--t1); }
-.day .more { padding-left:8px; }
-.day .sum { display:none; }
-#calTotals { margin-top:14px; }
+.day span { display:flex; gap:3px; }
+.day i { width:6px; height:6px; border-radius:50%; }
+#calDayInfo { margin-top:16px; }
+#calDayInfo h3 { margin-bottom:8px; }
+#calDayInfo .note { margin-top:12px; }
 .line { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:5px 0; }
 .line small { display:block; }
 .day-group { margin-top:10px; padding:8px 12px; border-left:4px solid var(--open); border-radius:10px; background:var(--surface-2); }
@@ -381,9 +336,6 @@ th.num, td.num { text-align:right; }
 .day-group .title { font-weight:600; color:var(--open-text); }
 .day-group.done .title { color:var(--paid-text); }
 .hol-name { margin:4px 0; color:var(--holiday); font-weight:600; }
-#calDayInfo { min-width:0; padding-top:14px; border-top:1px solid var(--line); }
-#calDayInfo .note { margin-top:12px; }
-#calDayInfo .head { align-items:center; }
 /* Vaste plaats bovenaan: zo markeer je vlot meerdere dagen na elkaar */
 .day-abroad { display:flex; align-items:center; gap:8px; min-height:43px; margin-bottom:12px; border-block:1px solid var(--line); color:var(--ink); font-size:var(--t3); font-weight:400; cursor:pointer; }
 .day-abroad i { width:10px; height:10px; border-radius:3px; background:var(--abroad); }
@@ -611,12 +563,16 @@ footer { flex:none; display:flex; align-items:center; gap:8px 16px; min-height:c
 
 /* ---------- Breed scherm ---------- */
 @media (min-width:900px) {
+  #monthView { grid-template-columns:repeat(2, minmax(0,1fr)); }
+  #yearView { grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); }
+  #yearStats { grid-column:1 / -1; }
   .pay-cols { grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); }
   .pay-hero { grid-template-columns:minmax(220px,300px) minmax(0,1fr); }
   .tx-layout { grid-template-columns:minmax(0,1fr) 320px; }
   .tx-layout aside { order:0; }
   #expenseNamesList { flex-direction:column; }
 }
+@media (min-width:1250px) { #monthView { grid-template-columns:repeat(3, minmax(0,1fr)); } }
 @media (min-width:1100px) {
   /* Maanden en tabs op de regel van de titel. Vaste breedte voor de titel: de maanden staan op elke pagina op dezelfde plaats */
   .page-head { flex-wrap:nowrap; }
@@ -624,27 +580,9 @@ footer { flex:none; display:flex; align-items:center; gap:8px 16px; min-height:c
   .page-head #monthStrip { flex:1 1 0; order:1; margin-right:8px; }
   .page-head #monthStrip button { flex-basis:50px; }
   .page-head #yearControl { flex:none; order:2; }
-  #ovTabs { --up:56px; position:relative; top:calc(-1 * var(--up)); margin:0 auto calc(var(--gap) - var(--up)); height:40px; }
-  .cash { grid-template-columns:minmax(0,7fr) minmax(0,4fr); }
-  .chart-box { flex-basis:230px; }
-  .cal-body { grid-template-columns:minmax(0,1fr) 300px; }
-  #calDayInfo { padding:0 0 0 var(--gap); border-top:0; border-left:1px solid var(--line); }
 }
-/* Hier staat de lijst in twee kolommen: even hoog als de cirkel */
-@media (min-width:1910px) { .share { padding:11px 0; } }
-@media (min-width:1600px) {
-  #yearRows col { width:9%; }
-  #yearRows :is(.c-overtime, .c-abroad) { width:8%; }
-  #yearRows .c-extra { width:14%; }
-  #yearRows .c-out { width:12%; }
-  #yearRows .c-spent { width:22%; }
-}
+
 /* ---------- Laag scherm (tablet liggend, kleine laptop) ---------- */
-/* Maand met zes weken: de dagen iets lager, met nog altijd vier regels */
-@media (min-width:1100px) and (max-height:1310px) {
-  .cal-grid:has(> :nth-child(36)) .day { min-height:calc(32px + 4 * 22px); gap:2px; padding-block:3px; }
-  .cal-grid:has(> :nth-child(36)) .day > b { line-height:22px; }
-}
 /* Alles wat dichter op elkaar kan, zodat een pagina zonder schuiven past */
 @media (min-width:1100px) and (max-height:1100px) {
   :root { --gap:12px; }
@@ -655,20 +593,8 @@ footer { flex:none; display:flex; align-items:center; gap:8px 16px; min-height:c
   .rate-card { padding:0; }
   .tile { padding-block:8px; }
   .pay-line { --row:32px; }
-  #ovTabs { --up:52px; }
-  .share { padding:5px 0; }
   .facts { margin-top:12px; }
   .facts > div { padding-block:8px; }
-  #upcomingList { --row:48px; }
-  .chart-box { flex-basis:200px; margin-bottom:8px; }
-  #yearRows :is(th, td) { padding-block:4px; }
-  .day { min-height:calc(32px + 4 * 22px); gap:2px; padding:3px 5px; }
-  .day > b { line-height:22px; }
-  /* Maand met zes weken: nog iets dichter */
-  .cal-grid:has(> :nth-child(36)) { row-gap:4px; }
-  .cal-grid:has(> :nth-child(36)) .day { min-height:calc(26px + 4 * 19px); padding-block:2px; }
-  .cal-grid:has(> :nth-child(36)) .day > b { line-height:20px; }
-  .cal-grid:has(> :nth-child(36)) .ev { padding-block:0; }
   .pay-group > summary { min-height:44px; }
   .input-rows :is(label, .row) { min-height:40px; padding:2px 0; }
   .chip { min-height:34px; padding-block:4px; }
@@ -678,23 +604,11 @@ footer { flex:none; display:flex; align-items:center; gap:8px 16px; min-height:c
 }
 @media (min-width:1100px) and (max-height:900px) {
   .topbar { min-height:52px; padding-block:6px; }
-  .share { padding:3px 0; }
-  #upcomingList { --row:43px; }
-  .chart-box { flex-basis:170px; }
-  .flow { grid-auto-rows:minmax(32px,1fr); }
-  #yearRows :is(th, td) { padding-block:2px; }
-  .day { min-height:calc(26px + 4 * 19px); padding-block:2px; }
-  .day > b { line-height:20px; }
-  .ev { padding-block:0; }
   .pay-line { --row:29px; }
-  #yearRows { line-height:1.35; }
-  #yearRows small { line-height:1.3; }
   main { padding-block:12px calc(8px + var(--safe)); }
-  .cal-nav { margin-bottom:6px; }
   .input-rows :is(label, .row) { min-height:35px; padding:1px 0; }
   .input-rows :is(.field, .combo, .select-trigger) { height:32px; }
   #expenseNamesList { max-height:calc(100dvh - 476px); }
-  #calTotals { margin-top:8px; }
 }
 /* Weinig hoogte of een telefoon: meldingen tonen al dat iets bewaard is, de voettekst komt terug als er iets mis is */
 @media (min-width:1100px) and (max-height:900px), (max-width:900px) {
@@ -724,46 +638,25 @@ footer { flex:none; display:flex; align-items:center; gap:8px 16px; min-height:c
   /* 16px voorkomt dat iOS inzoomt bij het typen */
   .field, .combo, .select-trigger { font-size:16px; }
 }
-@media (max-width:1300px) {
-  #yearRows, #yearRows tfoot { display:block; }
-  #yearRows :is(colgroup, thead) { display:none; }
-  #yearRows tbody { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 255px), 1fr)); gap:12px; margin-bottom:12px; }
-  #yearRows tr { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); align-content:start; gap:10px 16px; padding:14px; border:1px solid var(--line); border-radius:12px; }
-  #yearRows tr.now { border-color:var(--green); }
-  #yearRows tfoot tr { background:var(--surface-2); }
-  #yearRows tr :is(th, td, .net-col) { padding:0; border:0; background:none; text-align:left; }
-  #yearRows td::before { content:attr(data-label); display:block; font-size:var(--t2); font-weight:400; color:var(--muted); }
-  #yearRows th { font-size:var(--t4); }
-  #yearRows small { white-space:normal; }
-  #yearRows .net-col { grid-column:1; }
-  #yearRows .now > :first-child { box-shadow:none; }
-  #yearRows .none { display:none; }
-  /* Bovenaan: maand en wat er overblijft, daaronder de balk */
-  #yearRows .left-col { grid-area:1 / 2; text-align:right; font-size:var(--t4); }
-  #yearRows .spent { grid-area:2 / 1 / 3 / 3; }
-  #yearRows .spent::before { display:none; }
-}
-/* Het jaartotaal staat onder de maanden op één regel */
-@media (min-width:900px) and (max-width:1300px) {
-  #yearRows tfoot tr { grid-template-columns:repeat(8, auto); }
-  #yearRows tfoot :is(.net-col, .left-col) { grid-area:auto; text-align:left; font-size:inherit; }
-  #yearRows tfoot .spent { grid-area:2 / 1 / 3 / -1; }
-}
 @media (max-width:899px) {
   #expenseNamesList { overflow-x:auto; padding-bottom:4px; scrollbar-width:thin; }
 }
-@media (max-width:800px) {
-  .cal-grid { gap:3px; }
-  .day { min-height:54px; padding:3px 1px; align-items:center; gap:0; }
-  .ev { display:none; }
-  .day .more { display:none; }
-  .day .sum { display:block; }
-  .day:has(.ev.open) { background:color-mix(in srgb, var(--open) 10%, transparent); }
-  .day:has(.ev.pay) { background:var(--green-soft); }
-  .day.abroad { border-bottom:3px solid var(--abroad); }
+@media (max-width:1050px) {
+  #monthCards { grid-template-columns:repeat(4, minmax(0,1fr)); }
+}
+@media (max-width:700px) {
+  #yearStats { grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px; }
+  #monthCards { grid-template-columns:repeat(2, minmax(0,1fr)); }
+  #yearBar { gap:8px 22px; }
+  #yearBar .go { margin-left:0; }
+  #yearStats small { display:block; }
 }
 @media (max-width:560px) {
   .card { padding:14px; }
+  #yearCats > div { grid-template-columns:28px minmax(0,1fr) auto 34px; gap:2px 10px; padding:6px 0; }
+  #yearCats .cat-icon { grid-row:1 / 3; }
+  .tx-mini .tl-row { gap:7px; font-size:14px; }
+  #yearCats .meter { grid-area:2 / 2 / 3 / 5; }
   /* Een regel per activiteit: naam en opbrengst links, het veld rechts */
   .tiles { flex-direction:column; gap:0; padding:4px 14px; border:1px solid var(--line); border-radius:14px; background:var(--surface); }
   .tile { flex:none; grid-template-columns:minmax(0,1fr) 192px; gap:0 8px; min-height:52px; padding:4px 0; border:0; border-radius:0; box-shadow:none; background:none; }
@@ -781,9 +674,6 @@ footer { flex:none; display:flex; align-items:center; gap:8px 16px; min-height:c
   .donut-ring.lg { width:88px; height:88px; }
   .save-hero .facts { flex-basis:100%; }
   .facts > :last-child:nth-child(odd) { grid-column:1 / -1; }
-  .flow > div { grid-template-columns:104px minmax(0,1fr) 39px 108px; gap:5px; }
-  .flow em { grid-column:1 / -1; margin-top:-2px; }
-  #yearSummary .head .num { text-align:left; }
   .new-goal form { padding:0 14px 14px; }
   .goal .actions .btn { flex:1 0 auto; }
   #dueCard { padding:0; border:0; background:none; box-shadow:none; }

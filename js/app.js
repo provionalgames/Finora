@@ -1,6 +1,6 @@
 (() => {
   const STORE_KEY = 'finora_data'; // gegevens van deze browser
-  const VIEW_KEY = 'finora_view'; // laatst bekeken jaar, maand en pagina van dit tabblad
+  const VIEW_KEY = 'finora_view'; // laatst bekeken pagina van dit tabblad
   const OLD_STORE_KEY = 'finora_pc200_planner_v6'; // vroegere versie van de app
   const MONTHS = ['Januari','Februari','Maart','April','Mei','Juni','Juli','Augustus','September','Oktober','November','December'];
   const MONTHS_SHORT = MONTHS.map(m => m === 'Maart' ? 'Mrt' : m.slice(0, 3));
@@ -307,7 +307,7 @@
   const openLines = new Set(); // loonberekening: opengeklapte groepen en regels, standaard is alles dicht
   let renameTarget = null;
   let goalEdit = null;
-  let chart = null;
+  let wholeYear = false; // jaaroverzicht: heel het jaar in plaats van de gekozen maand
 
   const yr = () => data.years[selectedYear];
   const allYears = () => Object.keys(data.years).map(Number).sort((a, b) => a - b);
@@ -620,39 +620,11 @@
     });
     return all.sort((a, b) => a.year - b.year || a.month - b.month || a.dueDay - b.dueDay);
   }
-  // Ring in SVG: bogen krijgen gladde randen, een conic-gradient niet. parts = [kleur, procent], gap = opening tussen de delen
-  function ringSvg(parts, width, gap = 0) {
-    const list = parts.filter(([, v]) => v > 0), space = list.length > 1 ? gap : 0, r = 50 - width / 2;
-    let from = 0;
-    const arcs = list.map(([color, v]) => {
-      const length = Math.max(Math.min(v, .3), v - space), start = from + (v - length) / 2;
-      from += v;
-      return `<circle cx="50" cy="50" r="${r}" pathLength="100" style="stroke:${color}" stroke-dasharray="${v >= 100 ? 'none' : `${length} ${100 - length}`}" stroke-dashoffset="${-start}"/>`;
-    }).join('');
-    return `<svg viewBox="0 0 100 100" aria-hidden="true" stroke-width="${width}">${gap && list.length ? '' : `<circle cx="50" cy="50" r="${r}" style="stroke:var(--line)"/>`}${arcs}</svg>`;
-  }
-  // Wijst een deel van de cirkel aan (i = plaats in de lijst, -1 = geen): midden toont naam, percentage en bedrag
-  let shares = [];
-  function showShare(i) {
-    const donut = document.querySelector('.donut');
-    if (!donut || donut.dataset.share === String(i)) return;
-    donut.dataset.share = i;
-    const sum = shares.reduce((t, [, v]) => t + v, 0), [name, value] = shares[i] || [];
-    donut.lastElementChild.innerHTML = name ? `<small>${esc(name)}</small><strong>${(value / (sum || 1) * 100).toLocaleString('nl-BE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%</strong><small>${euro(value)}</small>` : `<strong>${euro(sum)}</strong><small>uitgaven + sparen</small>`;
-    const drawn = shares.filter(([, v]) => v > 0);
-    donut.querySelectorAll('circle').forEach((c, n) => c.classList.toggle('dim', value > 0 && drawn[n] !== shares[i]));
-    document.querySelectorAll('.share').forEach((row, n) => row.classList.toggle('on', n === i));
-  }
-  // Welk deel ligt onder de muis? De cirkel begint bovenaan en loopt met de klok mee
-  function shareAt(e) {
-    const row = e.target.closest('.share'), donut = e.target.closest('.donut');
-    if (row) return [...row.parentElement.children].indexOf(row);
-    if (!donut) return -1;
-    const box = donut.getBoundingClientRect(), x = (e.clientX - box.left) / box.width * 2 - 1, y = (e.clientY - box.top) / box.height * 2 - 1, far = Math.hypot(x, y);
-    if (far > 1 || far < .68) return -1;
-    let left = (Math.atan2(x, -y) / (2 * Math.PI) + 1) % 1 * shares.reduce((t, [, v]) => t + v, 0);
-    return shares.findIndex(([, v]) => v > 0 && (left -= v) < 0);
-  }
+  // Ring in SVG: een boog krijgt gladde randen, een conic-gradient niet
+  const ringSvg = (pct, width) => {
+    const circle = (color, dash) => `<circle cx="50" cy="50" r="${50 - width / 2}" pathLength="100" style="stroke:var(${color})" stroke-dasharray="${dash}"/>`;
+    return `<svg viewBox="0 0 100 100" aria-hidden="true" stroke-width="${width}">${circle('--line', 'none')}${pct > 0 ? circle('--green', pct >= 100 ? 'none' : `${pct} ${100 - pct}`) : ''}</svg>`;
+  };
   // Loon van een maand dat pas de maand erna betaald wordt: alles behalve ecocheques en jaarlijkse premie
   function laterPay(y, i) {
     const s = monthSalary(y.months[i], i, y);
@@ -666,159 +638,88 @@
     return round2((i ? laterPay(y, i - 1) : januaryPay(y) || 0) + s.ecocheques + s.premiumNet);
   });
   const receivedNet = y => round2(paidIncome(y).reduce((t, v, i) => t + (new Date(y.year, i, salaryDayOf(y.year, i)) <= new Date() ? v : 0), 0));
-  function renderSummary() {
-    const y = yr(), all = y.expenses.flat(), costs = all.filter(e => categoryOf(e.name) !== 'Sparen');
-    const totalNet = round2(paidIncome(y).reduce((t, v) => t + v, 0)), missing = januaryPay(y) === null;
-    const holidayUsed = y.months.reduce((t, m) => t + (Number(m.activity.holidayHours) || 0), 0);
-    const spent = total(costs), saved = total(all) - spent, out = spent + saved, left = totalNet - out;
-    const costsOpen = total(costs.filter(e => !e.paid)), savedOpen = total(all.filter(e => !e.paid)) - costsOpen, received = receivedNet(y);
-    const cap = Number(y.vacation.cap) || 152;
-    const cats = CATS.filter(c => c !== 'Sparen').map(c => [c, total(costs.filter(e => categoryOf(e.name) === c))]).sort((a, b) => b[1] - a[1]);
-    const sums = y.expenses.map(total), peak = sums.indexOf(Math.max(...sums));
-    const pct = v => totalNet > 0 ? Math.max(0, Math.min(100, v / totalNet * 100)) : 0;
-    // Van inkomen naar over: elke balk begint links en toont het aandeel in het nettoloon
-    // Met done en note: het deel dat al binnen of gestort is in de volle kleur, het verwachte deel lichter
-    const step = (label, amount, v, color, cls = '', done = v, note = '') => `<div class="${cls}"><span>${label}</span><i class="track" aria-hidden="true">${pct(v) ? `<i class="${done < v ? 'expected' : ''}" style="width:${pct(v)}%;background:var(${color})"></i>` : ''}${done < v && pct(done) ? `<i style="width:${pct(done)}%;background:var(${color})"></i>` : ''}</i><small>${totalNet > 0 ? Math.round(v / totalNet * 100) : 0}%</small><b>${amount}</b>${note ? `<em>${note}</em>` : ''}</div>`;
-    const split = (done, open, word) => `${euro(done)} ${word}${open > 0.004 ? `, ${euro(open)} verwacht` : ''}`;
-    const steps = [['Betaald', spent - costsOpen, '--paid'], ['Te betalen', costsOpen, '--open'], ['Sparen', saved, '--save', saved - savedOpen, saved ? split(saved - savedOpen, savedOpen, 'gestort') : '']].map(([label, v, color, done, note]) => step(label, `${v ? '− ' : ''}${euro(v)}`, v, color, '', done, note)).join('');
-    const fact = (label, value, sub) => `<div><span>${label}</span><strong>${value}</strong><small>${sub}</small></div>`;
-    const where = [...cats, ['Sparen', saved]], outPct = v => v / (out || 1) * 100;
-    shares = where;
-    const share = ([c, v]) => `<div class="share" style="--c:${catColor(c)}"><span class="cat-icon">${iconSvg(iconOf(c))}</span><span title="${esc(c)}">${esc(c)}</span><b>${euro(v)}</b><small>${Math.round(outPct(v))}%</small></div>`;
-    $('yearSummary').innerHTML = `
-      <div class="card">
-        <div class="head"><div><h2>Over in ${selectedYear}</h2><p class="note">Gemiddeld ${euro(left / 12)} per maand</p></div><div class="num"><p class="big ${left < 0 ? 'neg' : ''}">${euro(left)}</p><p class="note">${left < 0 ? 'meer uitgegeven dan je inkomen' : `${Math.round(pct(left))}% van je inkomen`}</p></div></div>
-        <div class="flow">
-          ${step('Netto inkomen', euro(totalNet), totalNet, '--net', '', received, (totalNet > 0 ? split(received, totalNet - received, 'ontvangen') : '') + (missing ? `${totalNet > 0 ? '. ' : ''}<button type="button" class="link" data-january-pay>Loon van januari invullen</button>` : ''))}
-          ${steps}
-          ${step('Over', euro(left), left, '--flow-left', left < 0 ? 'rest neg' : 'rest')}
-        </div>
-        <div class="facts">
-          ${fact('Gemiddeld netto', euro(totalNet / (missing ? 11 : 12)), 'per maand')}
-          ${fact('Duurste maand', sums[peak] ? euro(sums[peak]) : '-', sums[peak] ? lower(peak) : 'nog geen uitgaven')}
-          ${fact('Resterend verlof', `${fmt(Math.max(0, cap - holidayUsed), 0)} u`, `van ${fmt(cap, 0)} u`)}
-        </div></div>
-      <div class="card"><h2>Waar gaat je geld naartoe?</h2>
-        <div class="pie">
-          <div class="donut" role="img" aria-label="Verdeling van uitgaven en sparen per categorie">${ringSvg(where.map(([c, v]) => [catColor(c), outPct(v)]), 15, .6)}<div><strong>${euro(out)}</strong><small>uitgaven + sparen</small></div></div>
-          <div class="pie-list">${where.map(share).join('')}</div>
-        </div></div>`;
+  const count = (n, one, many) => `${n.toLocaleString('nl-BE')} ${n === 1 ? one : many}`;
+  // Wat er in een maand binnenkomt, zoals paidIncome maar per onderdeel: [naam, bedrag, uitleg]
+  function incomeParts(y, i) {
+    const from = i ? y : data.years[y.year - 1], k = (i + 11) % 12, now = monthSalary(y.months[i], i, y);
+    let parts = [['Loon', y.januaryPay || 0]];
+    if (from) {
+      // Overuren: het verschil met dezelfde maand zonder overuren, dus na belasting
+      const m = from.months[k], a = m.activity, c = monthSalary(m, k, from), plain = { ...m, activity: { ...a, otHours: 0 } };
+      const overtime = Number(a.otHours) ? round2(c.net - monthSalary(plain, k, { ...from, months: from.months.map(x => x === m ? plain : x) }).net) : 0;
+      const rest = [['Overuren', overtime, count(Number(a.otHours) || 0, 'uur', 'uur')], ['Buitenland', c.abroadAllowance, count(Number(a.abroadDays) || 0, 'dag', 'dagen')], ['Thuiswerk', c.homeAllowance], ['Kilometers', c.kmAllowance], ['Vakantiegeld', c.holidayPayNet], ['Eindejaarspremie', c.bonus13Net]];
+      parts = [['Loon', round2(laterPay(from, k) - rest.reduce((t, [, v]) => t + v, 0))], ...rest];
+    }
+    return [...parts, ['Ecocheques', now.ecocheques], ['Jaarlijkse premie', now.premiumNet]].filter(([, v]) => v);
+  }
+  const isLate = (e, year, month) => !e.paid && isoDate(year, month, clampDay(year, month, e.dueDay || 15)) < todayIso();
+  const byCategory = list => CATS.map(c => [c, total(list.filter(e => categoryOf(e.name) === c))]).filter(([, v]) => v).sort((a, b) => b[1] - a[1]);
+  const signed = v => `${v < 0 ? '− ' : ''}${euro(Math.abs(v))}`;
+  function renderOverview() {
+    const y = yr(), now = new Date(), income = paidIncome(y), all = y.expenses.flat(), costs = all.filter(e => categoryOf(e.name) !== 'Sparen');
+    const net = round2(income.reduce((t, v) => t + v, 0)), missing = januaryPay(y) === null, paid = total(costs.filter(e => e.paid));
+    const months = y.expenses.map((list, i) => { const done = total(list.filter(e => e.paid)), out = total(list); return { net: income[i], done, open: round2(out - done), out, left: round2(income[i] - out), late: list.filter(e => isLate(e, y.year, i)).length }; });
+    $('monthView').classList.toggle('hidden', wholeYear);
+    $('yearView').classList.toggle('hidden', !wholeYear);
+
+    // Het jaar in één balk; een klik wisselt tussen heel het jaar en de gekozen maand
+    const left = round2(net - total(all));
+    $('yearBar').classList.toggle('on', wholeYear);
+    $('yearBar').setAttribute('aria-pressed', wholeYear);
+    $('yearBar').innerHTML = [[`Over in ${selectedYear}`, left], ['Netto inkomen', net], ['Betaald', paid], ['Te betalen', round2(total(costs) - paid)], ['Sparen', round2(total(all) - total(costs))]].map(([l, v]) => `<span><small>${l}</small><b class="${v < 0 ? 'neg' : ''}">${signed(v)}</b></span>`).join('')
+      + `<span class="go">${wholeYear ? `Terug naar ${lower(selectedMonth)}` : `Heel ${selectedYear} bekijken`}</span>`;
+
+    // Een kaart per maand: wat er overblijft, met het loon en de uitgaven op dezelfde schaal
+    const max = Math.max(1, ...months.map(m => Math.max(m.net, m.out))), bar = (v, color) => v > 0 ? `<i style="width:${v / max * 100}%;background:var(${color})"></i>` : '';
+    $('monthCards').innerHTML = months.map((m, i) => {
+      const current = y.year === now.getFullYear() && i === now.getMonth(), list = y.expenses[i];
+      const [state, cls] = m.late ? [`${m.late} te laat`, 'neg'] : current ? ['nu', 'now'] : !list.length ? [''] : m.open ? ['gepland'] : ['klaar'];
+      return `<button type="button" class="card" data-pick-month="${i}" aria-pressed="${!wholeYear && i === selectedMonth}" title="Nettoloon ${euro(m.net)}, betaald ${euro(m.done)}, te betalen ${euro(m.open)}"><span class="top"><b>${MONTHS[i]}</b><small class="${cls || ''}">${state}</small></span>
+        <strong class="${m.left < 0 ? 'neg' : ''}">${signed(m.left)}</strong><span class="duo" aria-hidden="true"><span>${bar(m.net, '--net')}</span><span>${bar(m.done, '--paid')}${bar(m.open, '--open')}</span></span></button>`;
+    }).join('');
+
+    // Van loon naar over: wat er deze maand binnenkomt, min de uitgaven per categorie
+    const i = selectedMonth, m = months[i], from = i ? y : data.years[y.year - 1], leave = Number(from?.months[(i + 11) % 12].activity.holidayHours) || 0;
+    const line = (label, v, sub = '', cls = '') => `<div class="line ${cls}"><span>${label}${sub ? `<small>${sub}</small>` : ''}</span><b class="num ${cls && v < 0 ? 'neg' : ''}">${signed(v)}</b></div>`;
+    const january = missing ? '<button type="button" class="link" data-january-pay>Loon van januari invullen</button>' : '';
+    $('monthFlow').innerHTML = `<div class="head"><div><h2>${MONTHS[i]}: van loon naar over</h2><p class="note">Loon van ${lower((i + 11) % 12)}${leave ? `, ${count(leave, 'uur', 'uur')} verlof` : ''}</p></div>${from ? '<button type="button" class="btn soft" data-open-pay>Loonberekening</button>' : ''}</div>
+      ${!i && january ? `<div class="line">${january}</div>` : ''}${incomeParts(y, i).map(([l, v, sub]) => line(l, v, sub)).join('')}${line('Nettoloon', m.net, '', 'sum')}
+      ${byCategory(y.expenses[i]).map(([cat, v]) => line(esc(cat), -v)).join('')}${line('Over', m.left, '', 'sum rest')}`;
+
+    const list = y.expenses[i].map(e => ({ ...e, day: clampDay(y.year, i, e.dueDay || 15) })).sort((a, b) => a.day - b.day);
+    $('monthTxNote').textContent = !list.length ? 'Nog niets gepland' : m.open ? `${euro(m.open)} nog te betalen` : 'Alles is betaald';
+    $('monthTx').innerHTML = list.map((e, n) => txRow(e, y.year, i, e.day, !n || list[n - 1].day !== e.day, isLate(e, y.year, i))).join('') || '<li class="empty">Nog geen transacties deze maand.</li>';
+
+    // Heel het jaar
+    const received = receivedNet(y), top = months.reduce((t, x, n) => x.out > months[t].out ? n : t, 0), cap = Number(y.vacation.cap) || 152, used = y.months.reduce((t, x) => t + (Number(x.activity.holidayHours) || 0), 0);
+    const stat = (label, value, sub, part) => `<div class="card"><span>${label}</span><strong>${value}</strong><small>${sub}</small>${part === undefined ? '' : `<div class="progress"><div style="width:${Math.max(0, Math.min(100, part * 100))}%"></div></div>`}</div>`;
+    $('yearStats').innerHTML = stat('Netto inkomen', euro(net), `${euro(received)} ontvangen${january ? `. ${january}` : ''}`, received / (net || 1))
+      + stat('Gemiddeld netto', euro(net / (missing ? 11 : 12)), 'per maand')
+      + stat('Duurste maand', months[top].out ? euro(months[top].out) : '-', months[top].out ? lower(top) : 'nog geen uitgaven')
+      + stat('Resterend verlof', `${fmt(Math.max(0, cap - used), 0)} u`, `van ${fmt(cap, 0)} u`, (cap - used) / cap);
+    const cats = byCategory(all), spent = total(all);
+    $('yearCats').innerHTML = cats.map(([cat, v]) => `<div style="--c:${catColor(cat)}"><span class="cat-icon">${iconSvg(iconOf(cat))}</span><span title="${esc(cat)}">${esc(cat)}</span><i class="meter" aria-hidden="true"><i style="width:${v / cats[0][1] * 100}%"></i></i><b class="num">${euro(v)}</b><small>${Math.round(v / spent * 100)}%</small></div>`).join('') || '<p class="empty">Nog geen uitgaven dit jaar.</p>';
   }
   // Tijdlijn: dag en bolletje van een rij. Alleen de eerste rij van een dag toont ze, zo zijn alle rijen even hoog
   // Met cell (kenmerken van een knop) is de dag aan te passen; bij de volgende rijen van die dag verschijnt hij dan bij het aanwijzen
   const dayCell = (first, year, month, day, state, showMonth, cell) => `<${cell ? `button ${cell}` : 'span'} class="tl-day ${state} ${first ? '' : 'again'}">${first || cell ? `<b>${day}</b><small>${showMonth ? MONTHS_SHORT[month].toLowerCase() : new Date(year, month, day).toLocaleDateString('nl-BE', { weekday: 'short' })}</small>` : ''}</${cell ? 'button' : 'span'}><i class="tl-dot ${first ? state : 'none'}"></i>`;
+  const txRow = (e, year, month, day, first, late, showMonth) => {
+    const cat = categoryOf(e.name);
+    return `<li class="tl-row ${e.paid ? 'paid' : ''}">${dayCell(first, year, month, day, e.paid ? 'done' : late ? 'late' : 'open', showMonth)}
+        <span class="cat-icon" style="--c:${catColor(cat)}" title="${esc(cat)}">${iconSvg(iconOf(cat))}</span>
+        <span class="tl-name" title="${esc(e.name)}">${esc(e.name)}<small>${late ? '<span class="neg">Te laat</span>' : esc(FREQ_LABELS[e.freq])}</small></span>
+        <b class="num">${euro(e.amount)}</b>
+        ${e.paid ? `<span class="pay-done" title="Betaald">${ICONS.check}</span>` : `<button type="button" class="pay-btn" data-pay="${year}:${month}:${esc(e.id)}" title="Markeer als betaald" aria-label="Betaald: ${esc(e.name)}"><i>${ICONS.check}</i></button>`}</li>`;
+  };
   function renderUpcoming() {
     const byMonth = data.upcomingFilter === 'month', list = getUpcomingExpenses(), late = list.filter(u => u.late).length;
     const at = upcomingMonth(), now = new Date().getFullYear();
     $('upcomingSub').textContent = (byMonth ? `Nog te betalen in ${lower(at.month)}${at.year === now ? '' : ` ${at.year}`}` : data.upcomingFilter === 'day' ? 'Vandaag te betalen' : 'Te betalen binnen 7 dagen') + (late ? `, ${late} te laat` : '');
     $('upcomingList').innerHTML = list.map((u, i) => {
-      const prev = list[i - 1], first = !prev || prev.dueDay !== u.dueDay || prev.month !== u.month || prev.year !== u.year, cat = categoryOf(u.name);
-      return `<li class="tl-row">${dayCell(first, u.year, u.month, u.dueDay, u.late ? 'late' : 'open', !byMonth)}
-        <span class="cat-icon" style="--c:${catColor(cat)}" title="${esc(cat)}">${iconSvg(iconOf(cat))}</span>
-        <span class="tl-name" title="${esc(u.name)}">${esc(u.name)}<small>${u.late ? '<span class="neg">Te laat</span>' : esc(FREQ_LABELS[u.freq])}</small></span>
-        <b class="num">${euro(u.amount)}</b>
-        <button type="button" class="pay-btn" data-upcoming-pay="${u.year}:${u.month}:${esc(u.id)}" title="Markeer als betaald" aria-label="Betaald: ${esc(u.name)}"><i>${ICONS.check}</i>Betaald</button></li>`;
+      const prev = list[i - 1];
+      return txRow(u, u.year, u.month, u.dueDay, !prev || prev.dueDay !== u.dueDay || prev.month !== u.month || prev.year !== u.year, u.late, !byMonth);
     }).join('')
       || `<li class="empty">${!byMonth ? 'Niets te betalen in deze periode.' : data.years[at.year]?.expenses[at.month].length ? 'Alles is betaald.' : 'Nog geen transacties deze maand.'}</li>`;
-  }
-  // Opbouw van het nettoloon van een maand, plus wat er uitgaat
-  function monthOverview(y, i) {
-    const m = y.months[i], a = m.activity, c = monthSalary(m, i, y), list = y.expenses[i];
-    // Overuren: het verschil met dezelfde maand zonder overuren, dus na belasting
-    const plain = { ...m, activity: { ...a, otHours: 0 } };
-    const overtime = Number(a.otHours) ? round2(c.net - monthSalary(plain, i, { ...y, months: y.months.map(x => x === m ? plain : x) }).net) : 0;
-    const extras = [['Vakantiegeld', c.holidayPayNet], ['Ecocheques', c.ecocheques], ['Jaarlijkse premie', c.premiumNet], ['Eindejaarspremie', c.bonus13Net], ['Thuiswerk', c.homeAllowance], ['Kilometers', c.kmAllowance]].filter(([, v]) => v);
-    const extra = round2(extras.reduce((t, [, v]) => t + v, 0)), out = total(list), open = total(list.filter(e => !e.paid));
-    return {
-      net: c.net, overtime, abroad: c.abroadAllowance, extra, extras, base: round2(c.net - overtime - c.abroadAllowance - extra), out, open, left: round2(c.net - out),
-      saved: total(list.filter(e => categoryOf(e.name) === 'Sparen')), hours: Number(a.otHours) || 0, days: Number(a.abroadDays) || 0, leave: Number(a.holidayHours) || 0
-    };
-  }
-  function renderMonths() {
-    const y = yr(), now = new Date(), rows = y.months.map((m, i) => monthOverview(y, i));
-    const sum = Object.fromEntries(['net', 'overtime', 'abroad', 'extra', 'base', 'out', 'open', 'left', 'saved', 'hours', 'days', 'leave'].map(k => [k, round2(rows.reduce((t, r) => t + r[k], 0))]));
-    const count = (n, one, many) => n ? `${n.toLocaleString('nl-BE')} ${n === 1 ? one : many}` : '';
-    const cell = (label, value, sub = '', cls = '') => `<td class="num ${cls} ${value ? '' : 'none'}" data-label="${label}">${value ? euro(value) : '–'}${sub ? `<small>${sub}</small>` : ''}</td>`;
-    const cells = (r, extras) => {
-      const pct = v => r.net > 0 ? Math.max(0, Math.min(100, v / r.net * 100)) : v > 0 ? 100 : 0, share = r.net > 0 ? Math.round(r.out / r.net * 100) : 0;
-      const outSub = [r.open && `<span class="neg">${r.open === r.out ? 'alles' : euro(r.open)} open</span>`, r.saved && `waarvan ${euro(r.saved)} sparen`].filter(Boolean).join('<br>');
-      return cell('Loon', r.base) + cell('Overuren', r.overtime, count(r.hours, 'uur', 'uur')) + cell('Buitenland', r.abroad, count(r.days, 'dag', 'dagen')) + cell("Extra's", r.extra, extras)
-        + cell('Netto', r.net, '', 'net-col') + cell('Uitgaven', r.out, outSub) + cell('Over', r.left, '', `left-col ${r.left < 0 ? 'neg' : ''}`)
-        + `<td class="spent" data-label="Besteed"><div><span class="bar" aria-hidden="true"><i class="paid" style="width:${pct(r.out - r.open)}%"></i><i class="open" style="left:${pct(r.out - r.open)}%;width:${Math.min(pct(r.open), 100 - pct(r.out - r.open))}%"></i></span><small>${r.net > 0 ? share + '%' : '–'}</small></div></td>`;
-    };
-    const leave = r => r.leave ? `<small>${count(r.leave, 'uur', 'uur')} verlof</small>` : '';
-    $('yearRows').innerHTML = `<colgroup>${['month', 'base', 'overtime', 'abroad', 'extra', 'net', 'out', 'left', 'spent'].map(k => `<col class="c-${k}">`).join('')}</colgroup><thead>
-        <tr class="groups"><td></td><th colspan="4" scope="colgroup">Opbouw van je nettoloon</th><td class="net-col"></td><th colspan="3" scope="colgroup">Wat er overblijft</th></tr>
-        <tr><th scope="col">Maand</th>${['Loon', 'Overuren', 'Buitenland', "Extra's", 'Netto', 'Uitgaven', 'Over'].map(h => `<th scope="col" class="num ${h === 'Netto' ? 'net-col' : ''}">${h}</th>`).join('')}<th scope="col">Besteed</th></tr></thead>
-      <tbody>${rows.map((r, i) => `<tr class="${selectedYear === now.getFullYear() && i === now.getMonth() ? 'now' : ''}"><th scope="row"><button type="button" data-open-month="${i}">${MONTHS[i]}</button>${leave(r)}</th>${cells(r, r.extras.map(([l, v]) => r.extras.length > 1 ? `${l} ${euro(v)}` : l).join('<br>'))}</tr>`).join('')}</tbody>
-      <tfoot><tr><th scope="row">Heel ${selectedYear}${leave(sum)}</th>${cells(sum, '')}</tr></tfoot>`;
-  }
-  // Kaartje bij de grafiek: de maand met dezelfde kleuren en bedragen als de legende
-  function showChartTip({ chart: c, tooltip }) {
-    const box = c.canvas.parentElement, i = tooltip.dataPoints?.[0]?.dataIndex;
-    let tip = box.querySelector('.chart-tip');
-    if (!tip) { tip = document.createElement('div'); tip.className = 'chart-tip'; box.append(tip); }
-    tip.classList.toggle('show', !!tooltip.opacity && i !== undefined);
-    if (!tooltip.opacity || i === undefined) return;
-    const [net, paid, open] = c.data.datasets.map(d => d.data[i]), left = round2(net - paid - open);
-    const row = (l, v, color) => `<div><i style="background:var(${color})"></i><span>${l}</span><b>${euro(v)}</b></div>`;
-    tip.innerHTML = `<strong>${MONTHS[i]} ${selectedYear}</strong>${row('Nettoloon', net, '--net')}${row('Betaald', paid, '--paid')}${row('Te betalen', open, '--open')}<div class="rest"><span>Over</span><b class="${left < 0 ? 'neg' : ''}">${euro(left)}</b></div>`;
-    // Naast de maand, aan de kant waar plaats is
-    const x = c.scales.x.getPixelForValue(i), half = c.scales.x.width / 24 + 6, right = x + half + tip.offsetWidth <= box.clientWidth;
-    tip.style.left = `${Math.max(0, right ? x + half : x - half - tip.offsetWidth)}px`;
-    tip.style.top = `${c.chartArea.top}px`;
-  }
-  function renderChart() {
-    chart?.destroy();
-    chart = null;
-    document.querySelector('.chart-tip')?.classList.remove('show');
-    if (typeof Chart === 'undefined') { if (document.readyState !== 'complete') return; const c = $('yearChart'); if (c) c.parentElement.innerHTML = '<p class="empty">De grafiek is niet beschikbaar zonder internet.</p>'; return; }
-    const y = yr(), css = getComputedStyle(document.body);
-    // Zet een CSS-kleur (ook een mengkleur) om naar rgb voor de grafiek
-    const pixel = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), probe = document.body.appendChild(document.createElement('i'));
-    const color = name => {
-      probe.style.color = `var(${name})`;
-      const value = getComputedStyle(probe).color;
-      // Mengkleuren komen als color(srgb r g b) terug: zonder canvas omrekenen naar rgb
-      const m = value.match(/^color\(srgb\s+([\d.e-]+)\s+([\d.e-]+)\s+([\d.e-]+)/);
-      if (m) return `rgb(${m.slice(1, 4).map(v => Math.round(Math.min(1, Math.max(0, +v)) * 255)).join()})`;
-      if (/^rgb/.test(value)) return value;
-      pixel.fillStyle = value;
-      pixel.fillRect(0, 0, 1, 1);
-      return `rgb(${pixel.getImageData(0, 0, 1, 1).data.slice(0, 3).join()})`;
-    };
-    const sums = paid => y.expenses.map(list => total(list.filter(e => !!e.paid === paid)));
-    const set = (label, values, name, stack) => ({ label, data: values, backgroundColor: color(name), hoverBackgroundColor: color(name), stack, borderRadius: 4, maxBarThickness: 22 });
-    Chart.defaults.font.family = css.fontFamily;
-    Chart.defaults.font.size = 13;
-    Chart.defaults.color = color('--muted');
-    // Zachte achtergrond achter de aangewezen maand
-    const band = color('--surface-2'), hoverBand = { id: 'band', beforeDatasetsDraw(c) {
-      const i = c.tooltip?.opacity ? c.tooltip.dataPoints?.[0]?.dataIndex : undefined;
-      if (i === undefined) return;
-      const { top, height } = c.chartArea, width = c.scales.x.width / 12;
-      c.ctx.save(); c.ctx.fillStyle = band; c.ctx.beginPath();
-      c.ctx.roundRect(c.scales.x.getPixelForValue(i) - width / 2, top, width, height, 8);
-      c.ctx.fill(); c.ctx.restore();
-    } };
-    chart = new Chart($('yearChart'), {
-      type: 'bar',
-      plugins: [hoverBand],
-      data: { labels: MONTHS_SHORT, datasets: [set('Nettoloon', paidIncome(y), '--net', 'in'), set('Betaald', sums(true), '--paid', 'uit'), set('Te betalen', sums(false), '--open', 'uit')] },
-      options: {
-        responsive: true, maintainAspectRatio: false, animation: false,
-        interaction: { mode: 'index', intersect: false },
-        plugins: { legend: { display: false }, tooltip: { enabled: false, external: showChartTip } },
-        scales: {
-          x: { stacked: true, grid: { display: false }, border: { display: false } },
-          y: { stacked: true, beginAtZero: true, border: { display: false }, grid: { color: color('--line') }, ticks: { maxTicksLimit: 5, callback: v => '€ ' + v.toLocaleString('nl-BE') } }
-        }
-      }
-    });
-    probe.remove();
-    // Na de eerste lay-out opnieuw meten en tekenen, zodat de grafiek ook bij de eerste keer laden klopt
-    const drawn = chart;
-    requestAnimationFrame(() => { if (chart === drawn) { chart.resize(); chart.update(); } });
   }
   function renderCalendar() {
     const y = yr(), year = y.year, m = selectedMonth, now = new Date();
@@ -834,30 +735,16 @@
     const byDay = {};
     y.expenses[m].forEach(e => (byDay[calendarDay(e, year, m)] ||= []).push(e));
     if (!calDay || calDay > days) calDay = today || payDay;
-    $('calMonth').textContent = `${MONTHS[m]} ${year}`;
-    $('calTodayBtn').disabled = !!today || !data.years[now.getFullYear()];
+    // Een bolletje per transactie (hoogstens vier), feestdag en loon; de gekozen dag staat eronder uitgeschreven
+    const dot = color => `<i style="background:var(${color})"></i>`;
     $('calendarGrid').innerHTML = '<div></div>'.repeat(offset) + Array.from({ length: days }, (_, i) => {
       const d = i + 1, items = byDay[d] || [], hol = free[`${m}-${d}`], away = y.abroad[m].includes(d);
-      // Vier regels per dag: feestdag en loon staan er altijd, transacties die niet passen worden '+ meer'
-      const fixed = (hol ? 1 : 0) + (d === payDay ? 1 + extras.length : 0), shown = fixed + items.length > 4 ? Math.max(0, 3 - fixed) : items.length;
-      return `<button type="button" class="day ${d === today ? 'today' : ''} ${d === calDay ? 'sel' : ''} ${hol ? 'holiday' : ''} ${away ? 'abroad' : ''}" data-cal-day="${d}" aria-label="${d} ${lower(m)}${hol ? `, ${hol}` : ''}${away ? ', buitenland' : ''}: ${items.length} transacties">
-        <b>${d}</b>
-        ${hol ? `<span class="ev hol"><span>${hol}</span></span>` : ''}
-        ${d === payDay ? `<span class="ev pay"><span>Loon</span><span>${pay}</span></span>${extras.map(([l, v]) => `<span class="ev pay"><span>${l}</span><span>${euro(v)}</span></span>`).join('')}` : ''}
-        ${items.slice(0, shown).map(e => `<span class="ev ${e.paid ? 'done' : 'open'}"><span>${esc(e.name)}</span><span>${euro(e.amount)}</span></span>`).join('')}
-        ${items.length > shown ? `<small class="more">+${items.length - shown} meer</small>` : ''}
-        ${items.length ? `<small class="sum">${Math.round(total(items))}</small>` : ''}</button>`;
+      return `<button type="button" class="day ${d === today ? 'today' : ''} ${d === calDay ? 'sel' : ''} ${hol ? 'holiday' : ''} ${away ? 'abroad' : ''}" data-cal-day="${d}" aria-label="${d} ${lower(m)}${hol ? `, ${hol}` : ''}${d === payDay ? ', loon' : ''}${away ? ', buitenland' : ''}: ${items.length} transacties"><b>${d}</b><span>${d === payDay ? dot('--green') : ''}${hol ? dot('--holiday') : ''}${items.slice(0, 4).map(e => dot(e.paid ? '--paid' : '--open')).join('')}</span></button>`;
     }).join('');
-    const paid = total(y.expenses[m].filter(e => e.paid)), own = byDay[calDay] || [], hol = free[`${m}-${calDay}`];
-    const away = y.abroad[m].includes(calDay), abroadDays = y.months[m].activity.abroadDays, manual = abroadDays && !y.abroad[m].length;
-    // Totalen van de maand, meteen de legende: dezelfde kleuren als in de dagen
-    const holidayCount = Object.keys(free).filter(k => k.startsWith(m + '-')).length;
-    $('calTotals').innerHTML = [[`Loon van ${lower(payMonth)}`, pay, '--green'], ...extras.map(([l, v]) => [l, euro(v), '--green']), ['Betaald', euro(paid), '--paid'], ['Te betalen', euro(total(y.expenses[m]) - paid), '--open'],
-      ['Buitenland', `${fmt(abroadDays, 0)} ${abroadDays === 1 ? 'dag' : 'dagen'}`, '--abroad'], ...(holidayCount ? [[holidayCount === 1 ? 'Feestdag' : 'Feestdagen', holidayCount, '--holiday']] : [])]
-      .map(([l, v, color]) => `<span><i style="background:var(${color})"></i>${l} <b>${v}</b></span>`).join('');
+    const own = byDay[calDay] || [], hol = free[`${m}-${calDay}`], away = y.abroad[m].includes(calDay), abroadDays = y.months[m].activity.abroadDays, manual = abroadDays && !y.abroad[m].length;
     const group = (cls, title, list) => list.length ? `<div class="day-group ${cls}"><div class="line title"><span>${title}</span><span>${euro(total(list))}</span></div>
         ${list.map(e => `<div class="line"><span>${esc(e.name)}<small>${esc(categoryOf(e.name))}</small></span><b class="num">${euro(e.amount)}</b></div>`).join('')}</div>` : '';
-    $('calDayInfo').innerHTML = `<div class="head"><h2>${calDay} ${lower(m)}</h2><button type="button" class="btn soft" data-cal-open>Transacties</button></div>
+    $('calDayInfo').innerHTML = `<h3>${calDay} ${lower(m)}</h3>
       <label class="day-abroad"><i></i><span>Buitenland</span><input type="checkbox" data-cal-abroad ${away ? 'checked' : ''}></label>
       ${hol ? `<p class="hol-name">${hol} (feestdag)</p>` : ''}
       ${calDay === payDay ? `<div class="line"><span>Loon van ${lower(payMonth)}${payYear || y.januaryPay !== null ? '' : `<small>${year - 1} staat niet in Finora</small>`}</span><b>${pay}</b></div>${extras.map(([l, v]) => `<div class="line"><span>${l}</span><b>${euro(v)}</b></div>`).join('')}` : ''}
@@ -874,22 +761,9 @@
   }
   // Zet één knop van een groep aan, ook voor schermlezers
   const pick = (group, match) => group.querySelectorAll('button').forEach(b => { const on = match(b); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-  function showView(view) {
-    pick($('ovTabs'), b => b.dataset.ov === view);
-    $('overviewPanel').querySelectorAll('[data-view]').forEach(el => el.classList.toggle('hidden', el.dataset.view !== view));
-    placeMonthStrip();
-    keepView();
-  }
-  // Eén maandkeuze voor alle pagina's: bovenaan, en in het jaaroverzicht onder de tabs van de kalender
-  function placeMonthStrip() {
-    const strip = $('monthStrip'), tab = document.querySelector('.navbtn.active').dataset.tab, cal = tab === 'overview' && $('ovTabs').querySelector('.on')?.dataset.ov === 'cal';
-    if (cal) $('ovTabs').after(strip); else document.querySelector('.page-head').append(strip);
-    strip.classList.toggle('hidden', !cal && (tab === 'overview' || tab === 'settings'));
-    renderMonthStrip();
-  }
-  // Onthoudt per tabblad waar je was, zodat herladen je niet terugzet op vandaag
+  // Onthoudt per tabblad op welke pagina je was
   function keepView() {
-    const view = { year: selectedYear, month: selectedMonth, tab: document.querySelector('.navbtn.active')?.dataset.tab, view: $('ovTabs').querySelector('.on')?.dataset.ov };
+    const view = { tab: document.querySelector('.navbtn.active')?.dataset.tab };
     try { sessionStorage.setItem(VIEW_KEY, JSON.stringify(view)); } catch { /* opslag niet beschikbaar */ }
   }
 
@@ -955,7 +829,7 @@
     $('activityInputs').innerHTML = ACTIVITY.map(([k, label, unit, step, path]) => {
       const locked = k === 'abroadDays' && calendar, [text, cls = ''] = EFFECT[k], btn = (by, sign, word) => locked ? '' : `<button type="button" data-step="${k}:${by}" aria-label="${label}: ${word}">${sign}</button>`;
       return `<div class="card tile"><label class="with-icon" for="act_${k}">${payIcon(path)}${label}</label><small class="${cls}" title="${HINT[k] || ''}">${text}</small>
-        <div class="stepper">${btn(-step, '−', 'minder')}<span>${input('act_' + k, fmt(a[k], 0), locked ? 'readonly title="Geteld uit de kalender. Pas de dagen aan in Jaaroverzicht → Kalender."' : '')}<small>${Number(a[k]) === 1 && unit === 'dagen' ? 'dag' : unit}${locked ? ', uit kalender' : ''}</small></span>${btn(step, '+', 'meer')}</div></div>`;
+        <div class="stepper">${btn(-step, '−', 'minder')}<span>${input('act_' + k, fmt(a[k], 0), locked ? 'readonly title="Geteld uit de kalender. Pas de dagen aan in de kalender van Jaaroverzicht."' : '')}<small>${Number(a[k]) === 1 && unit === 'dagen' ? 'dag' : unit}${locked ? ', uit kalender' : ''}</small></span>${btn(step, '+', 'meer')}</div></div>`;
     }).join('');
     ACTIVITY.forEach(([k]) => bindCommitInput($('act_' + k), v => saveActivity(k, v)));
 
@@ -1406,7 +1280,7 @@
       return { ...g, saved, left, need, planned: total(own.filter(e => !e.paid)), plan, short: round2(left - sum(plan.map(x => x.amount))) };
     });
     const saved = sum(goals.map(g => g.saved)), target = sum(goals.map(g => g.target));
-    const ring = (part, whole, size = '') => { const pct = whole ? Math.min(100, part / whole * 100) : 0; return `<div class="donut-ring ${size}">${ringSvg([['var(--green)', pct]], 11)}<span>${Math.floor(pct)}%</span></div>`; };
+    const ring = (part, whole, size = '') => { const pct = whole ? Math.min(100, part / whole * 100) : 0; return `<div class="donut-ring ${size}">${ringSvg(pct, 11)}<span>${Math.floor(pct)}%</span></div>`; };
     const status = g => !g.left ? ['good', 'Doel bereikt']
       : g.date && g.short > 0 ? ['warn', `${euro(g.short)} te weinig tegen ${esc(goalDate(g.date))}`]
       : g.plan.length ? (g.need <= room ? ['good', g.date ? `Haalbaar tegen ${esc(goalDate(g.date))}` : `Klaar in ${atLabel(g.plan[g.plan.length - 1].at)}`] : ['warn', g.date ? `Krap tegen ${esc(goalDate(g.date))}` : 'Meer dan je per maand overhoudt'])
@@ -1600,10 +1474,8 @@
     syncCats();
     closeMenu();
     applyTheme();
-    renderSummary();
+    renderOverview();
     renderUpcoming();
-    renderMonths();
-    renderChart();
     renderCalendar();
     renderPayroll();
     renderExpenses();
@@ -1618,7 +1490,7 @@
     document.querySelectorAll('.tabpanel').forEach(p => p.classList.toggle('hidden', p.id !== tab + 'Panel'));
     document.querySelectorAll('.navbtn[data-tab]').forEach(b => { b.classList.toggle('active', b.dataset.tab === tab); b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false'); });
     $('yearControl').classList.toggle('hidden', tab === 'settings');
-    placeMonthStrip();
+    $('monthStrip').classList.toggle('hidden', tab === 'overview' || tab === 'settings');
     $('pageTitle').textContent = PAGES[tab];
     renderAll();
   }
@@ -1795,10 +1667,6 @@
   $('themeToggle').onclick = () => { data.theme = data.theme === 'dark' ? 'light' : 'dark'; save('Thema', data.theme === 'dark' ? 'Donker' : 'Licht'); };
   $('monthStrip').onclick = e => { if (e.target.dataset.month) { selectedMonth = Number(e.target.dataset.month); renderAll(); } };
 
-  $('ovTabs').onclick = e => {
-    const view = e.target.dataset.ov;
-    if (view) showView(view);
-  };
   // Open en dicht onthouden, zodat het zo blijft na een wijziging of in een andere maand
   $('salaryRows').addEventListener('toggle', e => {
     openLines[e.target.open ? 'add' : 'delete'](e.target.firstElementChild.dataset.payLine);
@@ -1824,22 +1692,28 @@
     if (data.upcomingFilter === 'month' && data.years[at.year]) { selectedYear = at.year; selectedMonth = at.month; }
     switchTab('expenses');
   };
-  $('yearSummary').onpointermove = $('yearSummary').onpointerdown = e => showShare(shareAt(e));
-  $('yearSummary').onclick = e => {
-    if (!e.target.closest('[data-january-pay]')) return;
-    switchTab('settings');
-    document.querySelector('[data-subtab="belgianLaw"]').click();
-    $('settingJanuaryPay').focus();
+  $('yearBar').onclick = () => { wholeYear = !wholeYear; renderAll(); };
+  $('monthCards').onclick = e => {
+    const card = e.target.closest('[data-pick-month]');
+    if (!card) return;
+    selectedMonth = Number(card.dataset.pickMonth);
+    wholeYear = false;
+    calDay = 0;
+    renderAll();
+    // Op een smal scherm staat de maand onder de kaarten, buiten beeld
+    if ($('monthView').getBoundingClientRect().top > innerHeight * .7) $('monthView').scrollIntoView({ behavior: 'smooth' });
   };
-  $('yearSummary').onpointerleave = e => { if (e.pointerType === 'mouse') showShare(-1); };
-  $('yearRows').onclick = e => { const btn = e.target.closest('tr')?.querySelector('[data-open-month]'); if (btn) { selectedMonth = Number(btn.dataset.openMonth); switchTab('payroll'); } };
-  $('calTodayBtn').onclick = () => { const now = new Date(); selectedYear = now.getFullYear(); selectedMonth = now.getMonth(); calDay = now.getDate(); renderAll(); };
+  $('monthTxBtn').onclick = () => switchTab('expenses');
+  // Het loon van een maand is dat van de maand ervoor
+  const openPay = () => { if (!selectedMonth) selectedYear--; selectedMonth = (selectedMonth + 11) % 12; switchTab('payroll'); };
+  const openJanuaryPay = () => { switchTab('settings'); document.querySelector('[data-subtab="belgianLaw"]').click(); $('settingJanuaryPay').focus(); };
+  $('monthFlow').onclick = $('yearStats').onclick = e => { if (e.target.closest('[data-open-pay]')) openPay(); else if (e.target.closest('[data-january-pay]')) openJanuaryPay(); };
   $('calendarGrid').onclick = e => { const btn = e.target.closest('[data-cal-day]'); if (btn) { calDay = Number(btn.dataset.calDay); keepFocus(renderCalendar); } };
-  $('calDayInfo').onclick = e => { if (e.target.closest('[data-cal-abroad]')) toggleAbroad(); else if (e.target.closest('[data-cal-open]')) switchTab('expenses'); };
-  $('upcomingList').onclick = e => {
-    const btn = e.target.closest('[data-upcoming-pay]');
+  $('calDayInfo').onclick = e => { if (e.target.closest('[data-cal-abroad]')) toggleAbroad(); };
+  $('monthTx').onclick = $('upcomingList').onclick = e => {
+    const btn = e.target.closest('[data-pay]');
     if (!btn) return;
-    const [year, month, ...id] = btn.dataset.upcomingPay.split(':');
+    const [year, month, ...id] = btn.dataset.pay.split(':');
     const item = data.years[year].expenses[month].find(x => x.id === id.join(':'));
     item.paid = true;
     item.paidOn = todayIso();
@@ -2267,14 +2141,9 @@
     }
   }
   document.querySelectorAll('.seg').forEach(g => pick(g, b => b.classList.contains('on')));
-  if (data.years[lastView.year]) selectedYear = lastView.year;
-  if (MONTHS[lastView.month]) selectedMonth = lastView.month;
-  if (['sum', 'months', 'cal'].includes(lastView.view)) showView(lastView.view);
+  // De app begint altijd in de huidige maand; alleen de pagina wordt onthouden
   switchTab(PAGES[lastView.tab] ? lastView.tab : 'overview');
   syncGoals();
-  // Opnieuw opbouwen zodra het lettertype er is: update() hergebruikt de breedtes van het reservelettertype
-  document.fonts.load('13px Inter').then(renderChart, () => {});
-  window.addEventListener('load', renderChart);
   // Eenmalig overnemen van gegevens uit de vorige versie (alleen lezen, nooit schrijven)
   try {
     const old = localStorage.getItem(OLD_STORE_KEY);

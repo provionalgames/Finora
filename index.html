@@ -6,8 +6,7 @@
   <title>Finora</title>
   <meta name="description" content="Persoonlijke loon- en budgetplanner voor bedienden (PC 200)">
   <link rel="icon" id="favicon" type="image/svg+xml" href="icons/favicon.svg?v=2">
-  <script async src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js" integrity="sha384-dug+JxfBvklEQdJ4AYuBBAIScUz0bVN73xpy273gcAwHjb3qI0fXmuYNaNfdyYJG" crossorigin="anonymous"></script>
-  <link rel="stylesheet" href="css/styles.css?v=78">
+  <link rel="stylesheet" href="css/styles.css?v=80">
 </head>
 <body>
   <header class="topbar">
@@ -36,42 +35,34 @@
   <main>
     <!-- JAAROVERZICHT -->
     <section id="overviewPanel" class="tabpanel">
-      <div class="seg" id="ovTabs"><button type="button" data-ov="sum" class="on">Samenvatting</button><button type="button" data-ov="months">Maanden</button><button type="button" data-ov="cal">Kalender</button></div>
+      <button type="button" class="card" id="yearBar"></button>
+      <div id="monthCards"></div>
+      <div class="key" id="cardKey"><span><i style="background:var(--net)"></i>Nettoloon</span><span><i style="background:var(--paid)"></i>Betaald</span><span><i style="background:var(--open)"></i>Te betalen</span></div>
 
-      <div data-view="sum">
-        <div id="yearSummary" class="two"></div>
-        <div class="cash">
-          <div class="card">
-            <div class="head"><div><h2>Cashflow per maand</h2><p class="note">Nettoloon in de maand van uitbetaling, naast betaalde en open transacties</p></div></div>
-            <div class="chart-box"><canvas id="yearChart" role="img" aria-label="Staafdiagram van nettoloon en transacties per maand"></canvas></div>
-            <div class="key"><span><i style="background:var(--net)"></i>Nettoloon</span><span><i style="background:var(--paid)"></i>Betaald</span><span><i style="background:var(--open)"></i>Te betalen</span></div>
-          </div>
-          <div class="card upcoming">
-            <div class="head"><div><h2>Komende transacties</h2><p class="note" id="upcomingSub"></p></div><button type="button" id="viewAllTransactionsBtn" class="btn soft">Alles bekijken</button></div>
-            <ul id="upcomingList"></ul>
-          </div>
+      <div id="monthView">
+        <div class="card" id="monthFlow"></div>
+        <div class="card">
+          <div class="head"><div><h2>Transacties</h2><p class="note" id="monthTxNote"></p></div><button type="button" id="monthTxBtn" class="btn soft">Bewerken</button></div>
+          <ul id="monthTx" class="tx-mini"></ul>
         </div>
-      </div>
-
-      <div class="card hidden" data-view="months">
-        <div class="head">
-          <div><h2>Maandoverzicht</h2><p class="note">Alle bedragen zijn netto, per gewerkte maand. Het loon komt een maand later, dus het jaartotaal verschilt van de samenvatting. Klik op een maand voor de volledige loonberekening.</p></div>
-          <div class="key"><span><i style="background:var(--paid)"></i>Betaald</span><span><i style="background:var(--open)"></i>Te betalen</span><span><i style="background:var(--net)"></i>Over</span></div>
-        </div>
-        <table id="yearRows"></table>
-      </div>
-
-      <div class="card cal-body hidden" data-view="cal">
-        <div>
-          <div class="cal-nav">
-            <h2 id="calMonth"></h2>
-            <button type="button" id="calTodayBtn" class="btn soft">Vandaag</button>
-          </div>
+        <div class="card">
+          <div class="head"><h2>Kalender</h2></div>
           <div class="cal-grid cal-week"><span>Ma</span><span>Di</span><span>Wo</span><span>Do</span><span>Vr</span><span>Za</span><span>Zo</span></div>
           <div id="calendarGrid" class="cal-grid"></div>
-          <div id="calTotals" class="key"></div>
+          <div id="calDayInfo"></div>
         </div>
-        <div id="calDayInfo"></div>
+      </div>
+
+      <div id="yearView">
+        <div id="yearStats"></div>
+        <div class="card">
+          <div class="head"><div><h2>Waar gaat je geld naartoe?</h2><p class="note">Uitgaven en sparen, grootste eerst</p></div></div>
+          <div id="yearCats"></div>
+        </div>
+        <div class="card">
+          <div class="head"><div><h2>Komende transacties</h2><p class="note" id="upcomingSub"></p></div><button type="button" id="viewAllTransactionsBtn" class="btn soft">Alles bekijken</button></div>
+          <ul id="upcomingList" class="tx-mini"></ul>
+        </div>
       </div>
     </section>
 
@@ -304,6 +295,6 @@
     </div>
   </div>
 
-  <script src="js/app.js?v=68"></script>
+  <script src="js/app.js?v=70"></script>
 </body>
 </html>
