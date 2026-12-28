@@ -436,22 +436,30 @@
   }
 
   /* ---------- Meldingen en vensters ---------- */
-  // Melding rechtsonder. type: ok, del, info of warn. Een nieuwe melding over hetzelfde vervangt de vorige
-  function showToast(title, detail = '', { type = 'ok', undo } = {}) {
+  // Melding rechtsonder. type: ok, del, info of warn. Een nieuwe melding over hetzelfde vervangt de vorige.
+  // Met een knop: undo (ongedaan maken) of action { text, run }
+  function showToast(title, detail = '', { type = 'ok', undo, action } = {}) {
     const stack = $('toastStack'), item = document.createElement('div');
     item.className = type;
     item.title = 'Klik om te sluiten';
     item.dataset.about = title;
-    item.innerHTML = `<i>${ICONS[{ ok: 'check', del: 'trash' }[type] || 'info']}</i><p><b>${esc(title)}</b>${detail ? `<small>${esc(detail)}</small>` : ''}</p>${undo ? '<button type="button">Ongedaan maken</button>' : ''}`;
+    item.innerHTML = `<i>${ICONS[{ ok: 'check', del: 'trash' }[type] || 'info']}</i><p><b>${esc(title)}</b>${detail ? `<small>${esc(detail)}</small>` : ''}</p>${undo || action ? `<button type="button">${undo ? 'Ongedaan maken' : esc(action.text)}</button>` : ''}`;
     let timer;
     const close = () => { clearTimeout(timer); item.classList.remove('show'); setTimeout(() => item.remove(), 200); };
-    const wait = () => { clearTimeout(timer); timer = setTimeout(close, undo ? 7000 : type === 'ok' ? 3000 : 5000); };
+    const wait = () => { clearTimeout(timer); timer = setTimeout(close, undo || action ? 7000 : 5000); };
     item.onclick = close;
     item.onpointerenter = () => clearTimeout(timer);
     item.onpointerleave = wait;
-    if (undo) item.querySelector('button').onclick = () => { undo(); item.dataset.undo = ''; showToast(title, 'Ongedaan gemaakt'); };
-    if (undo) item.dataset.undo = '1';
-    // Een melding met 'Ongedaan maken' blijft staan, anders kun je dat niet meer
+    if (undo || action) {
+      item.dataset.undo = '1';
+      item.querySelector('button').onclick = () => {
+        item.dataset.undo = '';
+        if (action) return action.run();
+        undo();
+        showToast(title, 'Ongedaan gemaakt');
+      };
+    }
+    // Een melding met een knop blijft staan, anders kun je die niet meer gebruiken
     const same = [...stack.children].find(el => el.dataset.about === title && !el.dataset.undo && el.classList.contains('show'));
     if (same) { same.replaceWith(item); item.classList.add('show'); }
     else { stack.append(item); requestAnimationFrame(() => item.classList.add('show')); }
@@ -583,16 +591,25 @@
   }
 
   /* ---------- Jaaroverzicht ---------- */
+  // De maand voor Komende transacties: deze maand, of als alles betaald is de eerstvolgende met open transacties
+  function upcomingMonth() {
+    const now = new Date(), year = now.getFullYear(), month = now.getMonth();
+    for (const y of allYears().filter(y => y >= year)) {
+      const m = data.years[y].expenses.findIndex((list, i) => (y > year || i >= month) && list.some(x => !x.paid));
+      if (m >= 0) return { year: y, month: m };
+    }
+    return { year, month };
+  }
   function getUpcomingExpenses() {
     const now = new Date();
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const filter = ['day', 'week', 'month'].includes(data.upcomingFilter) ? data.upcomingFilter : 'month';
-    const windowDays = filter === 'day' ? 0 : 7;
+    const windowDays = filter === 'day' ? 0 : 7, at = upcomingMonth();
     const all = [];
-    // Maand: de gekozen maand. Dag en week: tot en met die dag, ook over maand- en jaargrenzen, met alles wat te laat is
-    (filter === 'month' ? [yr()] : Object.values(data.years)).forEach(yObj => {
+    // Maand: zie upcomingMonth. Dag en week: tot en met die dag, ook over maand- en jaargrenzen, met alles wat te laat is
+    Object.values(data.years).forEach(yObj => {
       yObj.expenses.forEach((list, mIdx) => {
-        if (filter === 'month' && mIdx !== selectedMonth) return;
+        if (filter === 'month' && (yObj.year !== at.year || mIdx !== at.month)) return;
         list.forEach(exp => {
           if (exp.paid) return;
           const dueDay = clampDay(yObj.year, mIdx, exp.dueDay || 15);
@@ -688,10 +705,12 @@
         </div></div>`;
   }
   // Tijdlijn: dag en bolletje van een rij. Alleen de eerste rij van een dag toont ze, zo zijn alle rijen even hoog
-  const dayCell = (first, year, month, day, state, showMonth) => `<span class="tl-day ${state}" title="${formatDayMonth(year, month, day)}">${first ? `<b>${day}</b><small>${showMonth ? MONTHS_SHORT[month].toLowerCase() : new Date(year, month, day).toLocaleDateString('nl-BE', { weekday: 'short' })}</small>` : ''}</span><i class="tl-dot ${first ? state : 'none'}"></i>`;
+  // Met cell (kenmerken van een knop) is de dag aan te passen; bij de volgende rijen van die dag verschijnt hij dan bij het aanwijzen
+  const dayCell = (first, year, month, day, state, showMonth, cell) => `<${cell ? `button ${cell}` : 'span'} class="tl-day ${state} ${first ? '' : 'again'}">${first || cell ? `<b>${day}</b><small>${showMonth ? MONTHS_SHORT[month].toLowerCase() : new Date(year, month, day).toLocaleDateString('nl-BE', { weekday: 'short' })}</small>` : ''}</${cell ? 'button' : 'span'}><i class="tl-dot ${first ? state : 'none'}"></i>`;
   function renderUpcoming() {
     const byMonth = data.upcomingFilter === 'month', list = getUpcomingExpenses(), late = list.filter(u => u.late).length;
-    $('upcomingSub').textContent = (byMonth ? `Nog te betalen in ${lower(selectedMonth)}` : data.upcomingFilter === 'day' ? 'Vandaag te betalen' : 'Te betalen binnen 7 dagen') + (late ? `, ${late} te laat` : '');
+    const at = upcomingMonth(), now = new Date().getFullYear();
+    $('upcomingSub').textContent = (byMonth ? `Nog te betalen in ${lower(at.month)}${at.year === now ? '' : ` ${at.year}`}` : data.upcomingFilter === 'day' ? 'Vandaag te betalen' : 'Te betalen binnen 7 dagen') + (late ? `, ${late} te laat` : '');
     $('upcomingList').innerHTML = list.map((u, i) => {
       const prev = list[i - 1], first = !prev || prev.dueDay !== u.dueDay || prev.month !== u.month || prev.year !== u.year, cat = categoryOf(u.name);
       return `<li class="tl-row">${dayCell(first, u.year, u.month, u.dueDay, u.late ? 'late' : 'open', !byMonth)}
@@ -700,7 +719,7 @@
         <b class="num">${euro(u.amount)}</b>
         <button type="button" class="pay-btn" data-upcoming-pay="${u.year}:${u.month}:${esc(u.id)}" title="Markeer als betaald" aria-label="Betaald: ${esc(u.name)}"><i>${ICONS.check}</i>Betaald</button></li>`;
     }).join('')
-      || `<li class="empty">${!byMonth ? 'Niets te betalen in deze periode.' : yr().expenses[selectedMonth].length ? 'Alles is betaald.' : 'Nog geen transacties deze maand.'}</li>`;
+      || `<li class="empty">${!byMonth ? 'Niets te betalen in deze periode.' : data.years[at.year]?.expenses[at.month].length ? 'Alles is betaald.' : 'Nog geen transacties deze maand.'}</li>`;
   }
   // Opbouw van het nettoloon van een maand, plus wat er uitgaat
   function monthOverview(y, i) {
@@ -1035,6 +1054,7 @@
     return null;
   }
   function renderExpenses() {
+    cellEdit = null; // de rijen worden vervangen, ook een veld dat open staat
     const list = yr().expenses[selectedMonth], sum = total(list), paid = total(list.filter(e => e.paid)), net = monthSalary(yr().months[selectedMonth], selectedMonth, yr()).net;
     const status = document.querySelector('#txStatus .on').dataset.status;
     const dayOf = e => clampDay(selectedYear, selectedMonth, e.dueDay), now = new Date(), today = now.getFullYear() === selectedYear && now.getMonth() === selectedMonth ? now.getDate() : 0;
@@ -1047,14 +1067,16 @@
     const row = (e, i) => {
       const day = dayOf(e), first = !i || dayOf(shown[i - 1]) !== day, same = shown.filter(x => dayOf(x) === day), cat = categoryOf(e.name);
       const state = same.some(isLate) ? 'late' : same.every(x => x.paid) ? 'done' : 'open';
-      // Links staat de geplande dag; is er op een andere dag betaald, dan staat die erbij
-      const note = isLate(e) ? '<span class="neg">Te laat</span>' : e.paid && e.paidOn !== isoDate(selectedYear, selectedMonth, day) ? `Betaald ${formatDate(e.paidOn, selectedYear)}, ${FREQ_LABELS[e.freq].toLowerCase()}` : FREQ_LABELS[e.freq];
-      return `<li class="tl-row ${e.paid ? 'paid' : ''}">${dayCell(first, selectedYear, selectedMonth, day, state)}
-        <span class="cat-icon" style="--c:${catColor(cat)}" title="${esc(cat)}">${iconSvg(iconOf(cat))}</span>
-        <span class="tl-name" title="${esc(e.name)}">${esc(e.name)}<small>${note}</small></span>
-        <b class="num">${euro(e.amount)}</b>
+      // Elk onderdeel is een knop die ter plaatse een veld of lijst opent, zie editCell
+      const cell = (field, title) => `type="button" data-cell="${field}:${esc(e.id)}" title="${title}" aria-label="${title}, ${esc(e.name)}"`;
+      const other = e.paid && !e.paidOn.startsWith(`${selectedYear}-`);
+      return `<li class="tl-row ${e.paid ? 'paid' : ''}" data-id="${esc(e.id)}">${dayCell(first, selectedYear, selectedMonth, day, state, false, cell('day', 'Betaaldag wijzigen'))}
+        <button ${cell('cat', `Categorie: ${esc(cat)}`)} class="cat-icon" style="--c:${catColor(cat)}" aria-haspopup="listbox">${iconSvg(iconOf(cat))}</button>
+        <span class="tl-head"><button ${cell('name', esc(e.name))} class="tl-name">${esc(e.name)}</button><button ${cell('freq', 'Frequentie wijzigen')} class="freq" aria-haspopup="listbox">${FREQ_LABELS[e.freq]}</button></span>
+        <button ${cell('paidOn', 'Betaaldatum wijzigen')} class="tl-paid ${isLate(e) ? 'neg' : ''} ${other ? 'other' : ''}">${e.paid ? `<span>Betaald </span>${formatDate(e.paidOn, selectedYear)}` : isLate(e) ? 'Te laat' : 'Te betalen'}</button>
+        <button ${cell('amount', 'Bedrag wijzigen')} class="num tl-amount">${euro(e.amount)}</button>
         <button type="button" class="tick" data-toggle-paid="${esc(e.id)}" aria-pressed="${!!e.paid}" title="${e.paid ? 'Markeer als onbetaald' : 'Markeer als betaald'}" aria-label="Betaald: ${esc(e.name)}">${e.paid ? ICONS.check : ''}</button>
-        <span class="tl-ops">${iconBtn('edit-exp', e.id, 'Bewerken', 'edit')}${iconBtn('del-exp', e.id, 'Verwijderen', 'trash', 'del')}<button type="button" class="icon-btn" data-more-exp aria-haspopup="listbox" aria-label="Meer: ${esc(e.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5h.01M12 12h.01M12 19h.01"/></svg></button></span></li>`;
+        ${iconBtn('del-exp', e.id, 'Verwijderen', 'trash', 'del')}</li>`;
     };
     const rows = shown.map(row), at = shown.findIndex(e => dayOf(e) >= today);
     if (today && rows.length) rows.splice(at < 0 ? rows.length : at, 0, '<li class="tl-now">Vandaag</li>');
@@ -1067,10 +1089,12 @@
       return `<button type="button" draggable="true" class="chip" data-suggestion-name="${esc(name)}"><span class="with-icon" style="--c:${catColor(cat)}">${iconSvg(iconOf(cat))}${esc(name)}</span>${prev ? `<small>${euro(prev.amount)}</small>` : ''}</button>`;
     }).join('');
   }
+  // Formulier voor een nieuwe transactie, eventueel al ingevuld, of met een id voor een bestaande
+  let editedId = '';
+  const editedExpense = () => editedId ? yr().expenses[selectedMonth].find(x => x.id === editedId) : undefined;
   function openExpenseModal(exp = null) {
-    const editing = !!exp?.id;
-    $('editId').value = editing ? exp.id : '';
-    $('modalHeading').textContent = editing ? 'Transactie bewerken' : 'Transactie toevoegen';
+    editedId = exp?.id || '';
+    $('modalHeading').textContent = editedId ? 'Transactie bewerken' : 'Transactie toevoegen';
     $('expenseName').value = exp?.name || '';
     $('expenseAmount').value = exp?.amount ? fmt(exp.amount) : '';
     $('expenseFreq').value = exp?.freq || 'monthly';
@@ -1082,7 +1106,6 @@
     fillScope();
     openModal('expenseModal', exp ? 'expenseAmount' : 'expenseName');
   }
-  const editedExpense = () => yr().expenses[selectedMonth].find(x => x.id === $('editId').value);
   // De frequentie bepaalt hoe vaak een transactie terugkomt, deze keuze tot wanneer.
   // Een bestaande transactie past standaard alleen zichzelf aan
   function fillScope() {
@@ -1141,7 +1164,7 @@
   }
   const listText = new Intl.ListFormat('nl-BE');
   function showScope() {
-    const form = readExpense(), { old, entry, month, scope } = form, repeats = !!STEPS[entry.freq];
+    const form = readExpense(), { old, entry, month, scope } = form;
     $('expensePaidOnWrap').classList.toggle('hidden', !entry.paid);
     const plan = repeatPlan(form), all = monthsOf(entry.freq, month), rest = all.filter(i => i >= month);
     const count = (n, single, plural) => n ? `${n} ${n === 1 ? single : plural}` : '';
@@ -1149,11 +1172,103 @@
     const text = [scope === 'once' ? (old && month !== selectedMonth ? `Alleen deze transactie verhuist, naar ${lower(month)} ${selectedYear}.` : `Alleen in ${lower(month)} ${selectedYear}.`)
       : scope === 'year' ? `In ${selectedYear} ${names(rest)}.`
       : entry.freq === 'monthly' ? `Elke maand, vanaf ${lower(month)} ${selectedYear}.` : `Elk jaar ${names(all)}, vanaf ${all.length > 1 ? `${lower(month)} ` : ''}${selectedYear}.`];
-    if (!repeats && STEPS[old?.freq]) text.push('Andere maanden blijven staan.');
+    if (!STEPS[entry.freq] && STEPS[old?.freq]) text.push('Andere maanden blijven staan.');
     if (plan.kept.length) text.push(`In ${listText.format(plan.kept.map(String))} staat ze al in andere maanden, dat blijft zo.`);
     if (entry.name) text.push(...[count(plan.change.length, 'bestaande transactie wordt aangepast', 'bestaande transacties worden aangepast'), count(plan.remove.length, 'open transactie op het oude ritme wordt verwijderd', 'open transacties op het oude ritme worden verwijderd'), count(plan.paid, 'betaalde transactie blijft ongewijzigd', 'betaalde transacties blijven ongewijzigd')].filter(Boolean).map(t => t + '.'));
     if (scope === 'year' && plan.mark.some(([x]) => x.every)) text.push('Wat al in latere jaren staat, blijft staan.');
     $('expenseScopeNote').textContent = text.filter(Boolean).join(' ');
+  }
+  // Voert een repeatPlan uit en houdt in undo bij hoe het terug kan
+  function runPlan(plan, undo) {
+    const put = (to, x) => { const item = { ...x, id: newId() }; to.push(item); undo.push(() => { const at = to.indexOf(item); if (at >= 0) to.splice(at, 1); }); };
+    const cut = (from, x) => { const at = from.indexOf(x); if (at < 0) return; from.splice(at, 1); undo.push(() => from.splice(at, 0, x)); };
+    plan.remove.forEach(([from, x]) => cut(from, x));
+    [...plan.change, ...plan.mark].forEach(([x, values]) => { const before = { ...x }; Object.assign(x, values); undo.push(() => Object.assign(x, before)); });
+    plan.add.forEach(([to, x]) => put(to, x));
+  }
+  const planSize = plan => plan.add.length + plan.change.length;
+
+  /* ---------- Transacties aanpassen in de rij ---------- */
+  let cellEdit = null; // het veld dat open staat: { close }
+  const cellOf = name => $('txList').querySelector(`[data-cell="${CSS.escape(name)}"]`);
+  // Zelfde transactie in latere maanden, voor zover nog niet betaald
+  const laterOnes = old => allYears().filter(y => y >= selectedYear).flatMap(y => data.years[y].expenses.flatMap((list, m) => y > selectedYear || m > selectedMonth ? list.filter(x => !x.paid && x.freq === old.freq && key(x.name) === key(old.name)) : []));
+  // Wijzigt alleen deze transactie; de melding biedt aan om de volgende ook aan te passen. Een andere frequentie geldt meteen voor alle volgende
+  function changeExpense(id, values, detail, month = selectedMonth) {
+    const list = yr().expenses[selectedMonth], old = list.find(x => x.id === id);
+    if (!old) return warn('Niet gewijzigd', 'Deze transactie bestaat niet meer');
+    const repeat = !!STEPS[values.freq], moved = month !== selectedMonth, category = categoryOf(old.name), catalog = structuredClone(data.catalog);
+    const entry = { ...old, ...values };
+    entry.every = repeat || (!!STEPS[entry.freq] && !!old.every);
+    const later = !values.freq && !values.paidOn && STEPS[old.freq] ? laterOnes(old) : [];
+    const next = !later.length ? null : moved ? repeatPlan({ old, entry: { ...entry, every: true }, month, scope: 'always' }) : { add: [], remove: [], mark: [], change: later.map(x => [x, values]) };
+    const plan = repeat ? repeatPlan({ old, entry, month, scope: 'always' }) : { add: [], remove: [], mark: [], change: [] };
+    if (moved) { plan.remove.push([list, old]); plan.add.push([yr().expenses[month], entry]); }
+    else plan.change.push([old, entry]);
+    const undo = [() => { data.catalog = catalog; }], count = planSize(plan);
+    runPlan(plan, undo);
+    if (!findName(entry.name)) setCategory(entry.name, category);
+    save(entry.name, count > 1 ? `${detail}, ${count} transacties` : detail, next ? { action: { text: `Ook volgende (${later.length})`, run: () => {
+      const back = [...undo];
+      runPlan(next, back);
+      save(entry.name, `${detail}, ook voor ${later.length} volgende`, { undo: undoAll(back) });
+    } } } : { undo: (count > 1 || moved) && undoAll(undo) });
+  }
+  // Opent een lijst of veld op de plaats van een onderdeel. Enter, Tab of ernaast klikken bewaart, Escape niet
+  function editCell(btn) {
+    const name = btn.dataset.cell, at = name.indexOf(':'), field = name.slice(0, at), id = name.slice(at + 1), item = yr().expenses[selectedMonth].find(x => x.id === id);
+    if (!item) return;
+    if (openMenu?.trigger === btn) return closeMenu();
+    if (field === 'cat') return showMenu(btn, CATS.map(c => ({ value: c, text: c, icon: iconOf(c), color: catColor(c), selected: c === categoryOf(item.name) })), c => { setCategory(item.name, c); save(item.name, `Categorie: ${c}`); });
+    if (field === 'freq') return showMenu(btn, Object.entries(FREQ_LABELS).map(([value, text]) => ({ value, text, selected: value === item.freq })), freq => { if (freq !== item.freq) changeExpense(id, { freq }, FREQ_LABELS[freq]); });
+    const input = document.createElement('input'), date = field === 'day' || field === 'paidOn';
+    input.className = `field tl-edit ${field === 'day' ? 'due' : field}`;
+    input.setAttribute('aria-label', btn.getAttribute('aria-label'));
+    if (date) input.type = 'date';
+    if (field === 'day') {
+      // Maandelijks: een dag in deze maand. Anders mag de transactie ook naar een andere maand
+      const own = item.freq === 'monthly';
+      input.min = isoDate(selectedYear, own ? selectedMonth : 0, 1);
+      input.max = isoDate(selectedYear, own ? selectedMonth : 11, 31);
+      input.value = isoDate(selectedYear, selectedMonth, item.dueDay);
+    } else if (field === 'paidOn') {
+      input.min = `${selectedYear - 1}-01-01`;
+      input.max = `${selectedYear + 1}-12-31`;
+      input.value = item.paidOn || '';
+    } else if (field === 'amount') {
+      input.inputMode = 'decimal';
+      input.value = fmt(item.amount);
+    } else input.value = item.name;
+    const start = input.value;
+    const close = keep => {
+      if (cellEdit?.close !== close) return;
+      cellEdit = null;
+      const value = input.value.trim(), valid = input.validity.valid;
+      input.remove();
+      btn.classList.remove('hidden');
+      if (!keep || !value || value === start) return;
+      if (date && !(valid && validDate(value))) return warn('Geen geldige datum', field === 'day' ? `Kies een dag in ${item.freq === 'monthly' ? `${lower(selectedMonth)} ` : ''}${selectedYear}` : 'Niet bewaard');
+      if (field === 'name') changeExpense(id, { name: value }, `Naam gewijzigd, was ${item.name}`);
+      else if (field === 'paidOn') changeExpense(id, { paid: true, paidOn: value }, `Betaald op ${formatDate(value, selectedYear)}`);
+      else if (field === 'day') { const month = Number(value.slice(5, 7)) - 1, dueDay = Number(value.slice(8)); changeExpense(id, { dueDay }, `Betaaldag ${dueDay} ${lower(month)}`, month); }
+      else if (!validInput(value)) warnNumber(value);
+      else changeExpense(id, { amount: round2(parseNum(value)) }, `${euro(parseNum(value))}, was ${euro(item.amount)}`);
+    };
+    input.onblur = () => { if (!pressing) close(true); }; // bij een klik elders wacht het bewaren tot die klik, anders verdwijnt de knop eronder
+    input.onkeydown = e => {
+      if (!['Enter', 'Escape', 'Tab'].includes(e.key)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const all = [...$('txList').querySelectorAll('[data-cell]')].map(b => b.dataset.cell), to = e.key === 'Tab' ? all[all.indexOf(name) + (e.shiftKey ? -1 : 1)] || name : name;
+      close(e.key !== 'Escape');
+      cellOf(to)?.focus({ preventScroll: true });
+    };
+    btn.classList.add('hidden');
+    btn.after(input);
+    cellEdit = { close };
+    input.focus({ preventScroll: true });
+    if (date) try { input.showPicker(); } catch { /* niet elke browser opent de kalender zelf */ }
+    else input.select();
   }
   // Voegt een bekende naam toe met het vorige bedrag. Zonder bedrag, of als ze terugkeert, opent het formulier
   function addSuggestion(name) {
@@ -1666,7 +1781,11 @@
     $('page').scrollTop += $('salaryRows').querySelector(`[data-pay-line="${name}"]`).getBoundingClientRect().top - top;
   };
   $('rateWarningBtn').onclick = () => { switchTab('settings'); document.querySelector('[data-subtab="limits"]').click(); };
-  $('viewAllTransactionsBtn').onclick = () => switchTab('expenses');
+  $('viewAllTransactionsBtn').onclick = () => {
+    const at = upcomingMonth();
+    if (data.upcomingFilter === 'month' && data.years[at.year]) { selectedYear = at.year; selectedMonth = at.month; }
+    switchTab('expenses');
+  };
   $('yearSummary').onpointermove = $('yearSummary').onpointerdown = e => showShare(shareAt(e));
   $('yearSummary').onclick = e => {
     if (!e.target.closest('[data-january-pay]')) return;
@@ -1707,17 +1826,30 @@
     const name = e.dataTransfer.getData('text/plain');
     if (findName(name)) addSuggestion(name);
   });
+  // Muisknop ingedrukt: een open veld bewaart pas als de klik er is, zodat die klik niet verloren gaat
+  let pressing = false;
+  let closedCell = false; // deze klik sloot een open veld of lijst en doet dan verder niets op de rij
+  const release = () => { pressing = false; if (cellEdit && !document.activeElement?.matches('.tl-edit')) { cellEdit.close(true); closedCell = true; } };
+  document.addEventListener('mousedown', () => { pressing = true; closedCell = false; }, true);
+  document.addEventListener('mouseup', () => setTimeout(release), true);
+  document.addEventListener('click', release, true);
   $('txList').onclick = e => {
     const btn = e.target.closest('button');
-    if (!btn) return;
-    // Op een telefoon staan bewerken en verwijderen achter één knop
-    if ('moreExp' in btn.dataset) {
-      if (openMenu?.trigger === btn) return closeMenu();
-      return showMenu(btn, [{ value: 'edit', text: 'Bewerken' }, { value: 'del', text: 'Verwijderen' }], v => btn.parentElement.querySelector(`[data-${v}-exp]`).click());
+    if (!btn) {
+      // De rij zelf opent het venster met alles van de transactie
+      const id = e.target.closest('.tl-row')?.dataset.id;
+      if (!id || closedCell || openMenu || e.target.closest('input')) return;
+      const exp = yr().expenses[selectedMonth].find(x => x.id === id);
+      return void (exp && openExpenseModal(exp));
     }
-    const { togglePaid, editExp, delExp } = btn.dataset, list = yr().expenses[selectedMonth], item = list.find(x => x.id === (togglePaid || editExp || delExp));
+    const { togglePaid, delExp, cell } = btn.dataset;
+    if (cell) {
+      if (btn.isConnected) return editCell(btn);
+      // De klik bewaarde net een ander veld: de rijen zijn opnieuw getekend
+      return void setTimeout(() => { const now = cellOf(cell); if (now) editCell(now); });
+    }
+    const list = yr().expenses[selectedMonth], item = list.find(x => x.id === (togglePaid || delExp));
     if (!item) return;
-    if (editExp) return openExpenseModal(item);
     const at = list.indexOf(item), year = selectedYear, month = selectedMonth, goal = delExp && plannedGoal(item.name);
     if (goal) {
       const undo = [];
@@ -1759,21 +1891,16 @@
     const form = readExpense(), { old, entry, month } = form, name = entry.name, list = yr().expenses[selectedMonth], target = yr().expenses[month];
     if (!name) return warn('Vul een naam in');
     if (!validInput($('expenseAmount').value)) return warnNumber($('expenseAmount').value);
-    if ($('editId').value && !old) { closeModals(); return warn(name, 'Deze transactie is intussen verwijderd in een ander tabblad'); }
-    const plan = repeatPlan(form), undo = [];
-    const put = (to, x) => { const item = { ...x, id: newId() }; to.push(item); undo.push(() => { const at = to.indexOf(item); if (at >= 0) to.splice(at, 1); }); };
-    const cut = (from, x) => { const at = from.indexOf(x); from.splice(at, 1); undo.push(() => from.splice(at, 0, x)); };
-    const set = (x, values) => { const before = { ...x }; Object.assign(x, values); undo.push(() => Object.assign(x, before)); };
-    if (old && target === list) set(old, entry);
-    else { if (old) cut(list, old); put(target, entry); }
-    plan.remove.forEach(([from, x]) => cut(from, x));
-    plan.change.forEach(([x, values]) => set(x, values));
-    plan.mark.forEach(([x, values]) => set(x, values));
-    plan.add.forEach(([to, x]) => put(to, x));
+    if (editedId && !old) { closeModals(); return warn(name, 'Deze transactie is intussen verwijderd in een ander tabblad'); }
+    const plan = repeatPlan(form), undo = [], catalog = structuredClone(data.catalog);
+    undo.push(() => { data.catalog = catalog; });
+    if (old && target === list) plan.change.unshift([old, entry]);
+    else { if (old) plan.remove.unshift([list, old]); plan.add.unshift([target, entry]); }
+    runPlan(plan, undo);
     setCategory(name, $('expenseCat').value);
     closeModals();
-    const count = 1 + plan.add.length + plan.change.length, wide = count > 1 || plan.remove.length || target !== list;
-    save(name, `${old ? 'Bijgewerkt' : 'Toegevoegd'}${count > 1 ? `, ${count} transacties` : ` in ${lower(month)} ${selectedYear}`}`, { undo: wide && (() => { undo.reverse().forEach(f => f()); undo.length = 0; renderAll(); }) })
+    const count = planSize(plan), wide = count > 1 || plan.remove.length;
+    save(name, `${old ? 'Bijgewerkt' : 'Toegevoegd'}${count > 1 ? `, ${count} transacties` : ` in ${lower(month)} ${selectedYear}`}`, { undo: wide && undoAll(undo) })
       || showToast(name, 'Niets gewijzigd', { type: 'info' });
   };
 

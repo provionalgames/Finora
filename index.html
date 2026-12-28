@@ -7,7 +7,7 @@
   <meta name="description" content="Persoonlijke loon- en budgetplanner voor bedienden (PC 200)">
   <link rel="icon" id="favicon" type="image/svg+xml" href="icons/favicon.svg?v=2">
   <script async src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js" integrity="sha384-dug+JxfBvklEQdJ4AYuBBAIScUz0bVN73xpy273gcAwHjb3qI0fXmuYNaNfdyYJG" crossorigin="anonymous"></script>
-  <link rel="stylesheet" href="css/styles.css?v=69">
+  <link rel="stylesheet" href="css/styles.css?v=74">
 </head>
 <body>
   <header class="topbar">
@@ -190,7 +190,7 @@
         <div class="card">
           <h2>Komende transacties</h2>
           <p class="note">Welke transacties je in het jaaroverzicht ziet</p>
-          <div class="input-rows wide"><label><span>Periode</span><select id="settingUpcomingFilter"><option value="day">Vandaag</option><option value="week">Komende 7 dagen</option><option value="month">Gekozen maand</option></select></label></div>
+          <div class="input-rows wide"><label><span>Periode</span><select id="settingUpcomingFilter"><option value="day">Vandaag</option><option value="week">Komende 7 dagen</option><option value="month">Huidige maand</option></select></label></div>
         </div>
       </div>
 
@@ -279,7 +279,6 @@
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalHeading">
       <h2 id="modalHeading"></h2>
       <form id="expenseForm">
-        <input type="hidden" id="editId">
         <label><span>Naam</span><div class="combo"><input type="text" id="expenseName" role="combobox" aria-label="Naam" aria-haspopup="listbox" aria-expanded="false" autocomplete="off" required><button type="button" class="combo-btn" id="expenseNameBtn" tabindex="-1" aria-label="Toon alle namen"></button></div></label>
         <div class="fields tight">
           <label><span>Categorie</span><select id="expenseCat"></select></label>
@@ -328,6 +327,6 @@
     </div>
   </div>
 
-  <script src="js/app.js?v=58"></script>
+  <script src="js/app.js?v=64"></script>
 </body>
 </html>
