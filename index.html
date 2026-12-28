@@ -6,7 +6,7 @@
   <title>Finora</title>
   <meta name="description" content="Persoonlijke loon- en budgetplanner voor bedienden (PC 200)">
   <link rel="icon" id="favicon" type="image/svg+xml" href="icons/favicon.svg?v=2">
-  <link rel="stylesheet" href="css/styles.css?v=80">
+  <link rel="stylesheet" href="css/styles.css?v=88">
 </head>
 <body>
   <header class="topbar">
@@ -36,8 +36,7 @@
     <!-- JAAROVERZICHT -->
     <section id="overviewPanel" class="tabpanel">
       <button type="button" class="card" id="yearBar"></button>
-      <div id="monthCards"></div>
-      <div class="key" id="cardKey"><span><i style="background:var(--net)"></i>Nettoloon</span><span><i style="background:var(--paid)"></i>Betaald</span><span><i style="background:var(--open)"></i>Te betalen</span></div>
+      <div class="card" id="monthBar"></div>
 
       <div id="monthView">
         <div class="card" id="monthFlow"></div>
@@ -295,6 +294,6 @@
     </div>
   </div>
 
-  <script src="js/app.js?v=70"></script>
+  <script src="js/app.js?v=76"></script>
 </body>
 </html>

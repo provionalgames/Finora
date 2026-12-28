@@ -655,10 +655,11 @@
   const isLate = (e, year, month) => !e.paid && isoDate(year, month, clampDay(year, month, e.dueDay || 15)) < todayIso();
   const byCategory = list => CATS.map(c => [c, total(list.filter(e => categoryOf(e.name) === c))]).filter(([, v]) => v).sort((a, b) => b[1] - a[1]);
   const signed = v => `${v < 0 ? '− ' : ''}${euro(Math.abs(v))}`;
+  const wholeEuro = v => { const n = Math.round(v); return `${n < 0 ? '− ' : ''}€ ${Math.abs(n).toLocaleString('nl-BE')}`; };
   function renderOverview() {
     const y = yr(), now = new Date(), income = paidIncome(y), all = y.expenses.flat(), costs = all.filter(e => categoryOf(e.name) !== 'Sparen');
     const net = round2(income.reduce((t, v) => t + v, 0)), missing = januaryPay(y) === null, paid = total(costs.filter(e => e.paid));
-    const months = y.expenses.map((list, i) => { const done = total(list.filter(e => e.paid)), out = total(list); return { net: income[i], done, open: round2(out - done), out, left: round2(income[i] - out), late: list.filter(e => isLate(e, y.year, i)).length }; });
+    const months = y.expenses.map((list, i) => { const done = total(list.filter(e => e.paid)), out = total(list); return { net: income[i], done, open: round2(out - done), left: round2(income[i] - out), late: list.filter(e => isLate(e, y.year, i)).length }; });
     $('monthView').classList.toggle('hidden', wholeYear);
     $('yearView').classList.toggle('hidden', !wholeYear);
 
@@ -669,26 +670,25 @@
     $('yearBar').innerHTML = [[`Over in ${selectedYear}`, left], ['Netto inkomen', net], ['Betaald', paid], ['Te betalen', round2(total(costs) - paid)], ['Sparen', round2(total(all) - total(costs))]].map(([l, v]) => `<span><small>${l}</small><b class="${v < 0 ? 'neg' : ''}">${signed(v)}</b></span>`).join('')
       + `<span class="go">${wholeYear ? `Terug naar ${lower(selectedMonth)}` : `Heel ${selectedYear} bekijken`}</span>`;
 
-    // Een kaart per maand: wat er overblijft, met het loon en de uitgaven op dezelfde schaal
-    const max = Math.max(1, ...months.map(m => Math.max(m.net, m.out))), bar = (v, color) => v > 0 ? `<i style="width:${v / max * 100}%;background:var(${color})"></i>` : '';
-    $('monthCards').innerHTML = months.map((m, i) => {
-      const current = y.year === now.getFullYear() && i === now.getMonth(), list = y.expenses[i];
-      const [state, cls] = m.late ? [`${m.late} te laat`, 'neg'] : current ? ['nu', 'now'] : !list.length ? [''] : m.open ? ['gepland'] : ['klaar'];
-      return `<button type="button" class="card" data-pick-month="${i}" aria-pressed="${!wholeYear && i === selectedMonth}" title="Nettoloon ${euro(m.net)}, betaald ${euro(m.done)}, te betalen ${euro(m.open)}"><span class="top"><b>${MONTHS[i]}</b><small class="${cls || ''}">${state}</small></span>
-        <strong class="${m.left < 0 ? 'neg' : ''}">${signed(m.left)}</strong><span class="duo" aria-hidden="true"><span>${bar(m.net, '--net')}</span><span>${bar(m.done, '--paid')}${bar(m.open, '--open')}</span></span></button>`;
+    // Een vak per maand: wat er overblijft, in hele euro's; de details staan in de tooltip
+    $('monthBar').innerHTML = months.map((m, i) => {
+      const current = y.year === now.getFullYear() && i === now.getMonth(), late = m.late ? `, ${m.late} te laat` : '';
+      return `<button type="button" data-pick-month="${i}" aria-pressed="${!wholeYear && i === selectedMonth}"${current ? ' aria-current="date"' : ''} aria-label="${MONTHS[i]}, over ${signed(m.left)}${late}" title="${MONTHS[i]}: over ${signed(m.left)}&#10;Nettoloon ${euro(m.net)}&#10;Betaald ${euro(m.done)}&#10;Te betalen ${euro(m.open)}${late}">
+        <span class="name">${MONTHS[i].slice(0, 3)}</span>${m.late ? '<i class="late"></i>' : ''}<b class="${Math.round(m.left) < 0 ? 'neg' : ''}">${wholeEuro(m.left)}</b></button>`;
     }).join('');
 
     // Van loon naar over: wat er deze maand binnenkomt, min de uitgaven per categorie
     const i = selectedMonth, m = months[i], from = i ? y : data.years[y.year - 1], leave = Number(from?.months[(i + 11) % 12].activity.holidayHours) || 0;
-    const line = (label, v, sub = '', cls = '') => `<div class="line ${cls}"><span>${label}${sub ? `<small>${sub}</small>` : ''}</span><b class="num ${cls && v < 0 ? 'neg' : ''}">${signed(v)}</b></div>`;
+    const line = (label, v, { sub, cls = '', icon = '', color = 'var(--green)' } = {}) => `<div class="line ${cls}"><span>${icon ? `<i class="cat-icon" style="--c:${color}">${icon}</i>` : ''}${label}${sub ? `<small class="freq">${sub}</small>` : ''}</span><b class="num ${cls && v < 0 ? 'neg' : ''}">${signed(v)}</b></div>`;
     const january = missing ? '<button type="button" class="link" data-january-pay>Loon van januari invullen</button>' : '';
-    $('monthFlow').innerHTML = `<div class="head"><div><h2>${MONTHS[i]}: van loon naar over</h2><p class="note">Loon van ${lower((i + 11) % 12)}${leave ? `, ${count(leave, 'uur', 'uur')} verlof` : ''}</p></div>${from ? '<button type="button" class="btn soft" data-open-pay>Loonberekening</button>' : ''}</div>
-      ${!i && january ? `<div class="line">${january}</div>` : ''}${incomeParts(y, i).map(([l, v, sub]) => line(l, v, sub)).join('')}${line('Nettoloon', m.net, '', 'sum')}
-      ${byCategory(y.expenses[i]).map(([cat, v]) => line(esc(cat), -v)).join('')}${line('Over', m.left, '', 'sum rest')}`;
+    $('monthFlow').innerHTML = `<div class="head"><div><h2>${MONTHS[i]}</h2><p class="note">Loon van ${lower((i + 11) % 12)}${leave ? `, ${count(leave, 'uur', 'uur')} verlof` : ''}</p></div>${from ? '<button type="button" class="btn soft" data-open-pay>Loonberekening</button>' : ''}</div>
+      ${!i && january ? `<div class="line">${january}</div>` : ''}${incomeParts(y, i).map(([l, v, sub]) => line(l, v, { sub, icon: payIcon(INCOME_ICONS[l] || GIFT) })).join('')}${line('Nettoloon', m.net, { cls: 'sum' })}
+      ${byCategory(y.expenses[i]).map(([cat, v]) => line(esc(cat), -v, { icon: iconSvg(iconOf(cat)), color: catColor(cat) })).join('')}${line('Over', m.left, { cls: 'sum rest' })}`;
 
-    const list = y.expenses[i].map(e => ({ ...e, day: clampDay(y.year, i, e.dueDay || 15) })).sort((a, b) => a.day - b.day);
-    $('monthTxNote').textContent = !list.length ? 'Nog niets gepland' : m.open ? `${euro(m.open)} nog te betalen` : 'Alles is betaald';
-    $('monthTx').innerHTML = list.map((e, n) => txRow(e, y.year, i, e.day, !n || list[n - 1].day !== e.day, isLate(e, y.year, i))).join('') || '<li class="empty">Nog geen transacties deze maand.</li>';
+    // Alleen wat nog te betalen is; alles staat in Transacties
+    const list = y.expenses[i].filter(e => !e.paid).map(e => ({ ...e, day: clampDay(y.year, i, e.dueDay || 15) })).sort((a, b) => a.day - b.day);
+    $('monthTxNote').textContent = m.open ? `${euro(m.open)} nog te betalen` : m.done ? `${euro(m.done)} betaald` : 'Nog niets gepland';
+    $('monthTx').innerHTML = list.map((e, n) => txRow(e, y.year, i, e.day, !n || list[n - 1].day !== e.day, isLate(e, y.year, i))).join('') || `<li class="empty">${y.expenses[i].length ? 'Alles is betaald.' : 'Nog geen transacties deze maand.'}</li>`;
 
     // Heel het jaar
     const received = receivedNet(y), top = months.reduce((t, x, n) => x.out > months[t].out ? n : t, 0), cap = Number(y.vacation.cap) || 152, used = y.months.reduce((t, x) => t + (Number(x.activity.holidayHours) || 0), 0);
@@ -705,11 +705,11 @@
   const dayCell = (first, year, month, day, state, showMonth, cell) => `<${cell ? `button ${cell}` : 'span'} class="tl-day ${state} ${first ? '' : 'again'}">${first || cell ? `<b>${day}</b><small>${showMonth ? MONTHS_SHORT[month].toLowerCase() : new Date(year, month, day).toLocaleDateString('nl-BE', { weekday: 'short' })}</small>` : ''}</${cell ? 'button' : 'span'}><i class="tl-dot ${first ? state : 'none'}"></i>`;
   const txRow = (e, year, month, day, first, late, showMonth) => {
     const cat = categoryOf(e.name);
-    return `<li class="tl-row ${e.paid ? 'paid' : ''}">${dayCell(first, year, month, day, e.paid ? 'done' : late ? 'late' : 'open', showMonth)}
+    return `<li class="tl-row">${dayCell(first, year, month, day, late ? 'late' : 'open', showMonth)}
         <span class="cat-icon" style="--c:${catColor(cat)}" title="${esc(cat)}">${iconSvg(iconOf(cat))}</span>
         <span class="tl-name" title="${esc(e.name)}">${esc(e.name)}<small>${late ? '<span class="neg">Te laat</span>' : esc(FREQ_LABELS[e.freq])}</small></span>
         <b class="num">${euro(e.amount)}</b>
-        ${e.paid ? `<span class="pay-done" title="Betaald">${ICONS.check}</span>` : `<button type="button" class="pay-btn" data-pay="${year}:${month}:${esc(e.id)}" title="Markeer als betaald" aria-label="Betaald: ${esc(e.name)}"><i>${ICONS.check}</i></button>`}</li>`;
+        <button type="button" class="pay-btn" data-pay="${year}:${month}:${esc(e.id)}" title="Markeer als betaald" aria-label="Betaald: ${esc(e.name)}"><i>${ICONS.check}</i></button></li>`;
   };
   function renderUpcoming() {
     const byMonth = data.upcomingFilter === 'month', list = getUpcomingExpenses(), late = list.filter(u => u.late).length;
@@ -794,6 +794,9 @@
     ['km', 'Kilometers', 'km', 10, '<path d="M4 16v-4l2-5h12l2 5v4zM4 12h16M7 16v2M17 16v2"/>']
   ];
   const GIFT = '<path d="M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-2-4-6-4-5-1 .3 1 3 1 5 1zM12 7c2-4 6-4 5-1-.3 1-3 1-5 1z"/>', LEAF = '<path d="M5 19c0-9 5-14 15-14 0 10-5 15-13 13M5 21c1-5 4-8 8-10"/>';
+  // Iconen bij de inkomsten in Jaaroverzicht; de rest (vakantiegeld en premies) krijgt een cadeau
+  const activityIcon = k => ACTIVITY.find(x => x[0] === k)[4];
+  const INCOME_ICONS = { Loon: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/>', Overuren: activityIcon('otHours'), Buitenland: activityIcon('abroadDays'), Thuiswerk: activityIcon('officeDays'), Kilometers: activityIcon('km'), Ecocheques: LEAF };
   // Maanden met vakantiegeld, ecocheques of een premie
   const bonusMonths = () => [5, 11, data.bonusMonths.ecocheques, data.bonusMonths.premium];
   function saveActivity(k, v) {
@@ -1693,14 +1696,14 @@
     switchTab('expenses');
   };
   $('yearBar').onclick = () => { wholeYear = !wholeYear; renderAll(); };
-  $('monthCards').onclick = e => {
+  $('monthBar').onclick = e => {
     const card = e.target.closest('[data-pick-month]');
     if (!card) return;
     selectedMonth = Number(card.dataset.pickMonth);
     wholeYear = false;
     calDay = 0;
     renderAll();
-    // Op een smal scherm staat de maand onder de kaarten, buiten beeld
+    // Op een smal scherm staat de maand onder de balk, buiten beeld
     if ($('monthView').getBoundingClientRect().top > innerHeight * .7) $('monthView').scrollIntoView({ behavior: 'smooth' });
   };
   $('monthTxBtn').onclick = () => switchTab('expenses');
