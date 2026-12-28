@@ -504,7 +504,7 @@
     const height = menu.offsetHeight, below = vh - rect.bottom - 10;
     menu.style.top = `${below >= height || below >= rect.top - 10 ? Math.min(rect.bottom + 6, vh - height - 8) : Math.max(8, rect.top - height - 6)}px`;
   }
-  // options: [{ value, text, selected, disabled, icon, color }]
+  // options: [{ value, text, selected, icon, color }]
   function showMenu(trigger, options, onPick, { anchor = trigger, focus = true } = {}) {
     closeMenu();
     const menu = document.createElement('div');
@@ -516,7 +516,6 @@
       btn.setAttribute('role', 'option');
       btn.setAttribute('aria-selected', !!opt.selected);
       btn.className = opt.selected ? 'active' : '';
-      btn.disabled = !!opt.disabled;
       if (opt.icon) btn.innerHTML = `<span class="with-icon"${opt.color ? ` style="--c:${opt.color}"` : ''}>${iconSvg(opt.icon)}${esc(opt.text)}</span>`;
       else btn.textContent = opt.text;
       btn.onclick = () => {
@@ -530,7 +529,7 @@
       if (e.key === 'Tab') closeMenu(true);
       if (!step) return;
       e.preventDefault();
-      const items = [...menu.querySelectorAll('button:not(:disabled)')];
+      const items = [...menu.querySelectorAll('button')];
       items[(items.indexOf(document.activeElement) + step + items.length) % items.length].focus();
     };
     document.body.append(menu);
@@ -539,10 +538,10 @@
     positionMenu();
     if (focus) focusMenu();
   }
-  const focusMenu = () => (openMenu.menu.querySelector('.active:not(:disabled)') || openMenu.menu.querySelector('button:not(:disabled)'))?.focus();
+  const focusMenu = () => (openMenu.menu.querySelector('.active') || openMenu.menu.querySelector('button'))?.focus();
   function toggleMenu(select, trigger) {
     if (openMenu?.trigger === trigger) return closeMenu();
-    showMenu(trigger, [...select.options].map(o => ({ value: o.value, text: o.text, selected: o.selected, disabled: o.disabled, ...o.dataset })), value => {
+    showMenu(trigger, [...select.options].map(o => ({ value: o.value, text: o.text, selected: o.selected, ...o.dataset })), value => {
       select.value = value;
       select.dispatchEvent(new Event('change', { bubbles: true }));
     });
@@ -688,15 +687,19 @@
           <div class="pie-list">${where.map(share).join('')}</div>
         </div></div>`;
   }
+  // Tijdlijn: dag en bolletje van een rij. Alleen de eerste rij van een dag toont ze, zo zijn alle rijen even hoog
+  const dayCell = (first, year, month, day, state, showMonth) => `<span class="tl-day ${state}" title="${formatDayMonth(year, month, day)}">${first ? `<b>${day}</b><small>${showMonth ? MONTHS_SHORT[month].toLowerCase() : new Date(year, month, day).toLocaleDateString('nl-BE', { weekday: 'short' })}</small>` : ''}</span><i class="tl-dot ${first ? state : 'none'}"></i>`;
   function renderUpcoming() {
     const byMonth = data.upcomingFilter === 'month', list = getUpcomingExpenses(), late = list.filter(u => u.late).length;
     $('upcomingSub').textContent = (byMonth ? `Nog te betalen in ${lower(selectedMonth)}` : data.upcomingFilter === 'day' ? 'Vandaag te betalen' : 'Te betalen binnen 7 dagen') + (late ? `, ${late} te laat` : '');
-    $('upcomingList').innerHTML = list.map(u => `<li style="--c:${catColor(categoryOf(u.name))}">
-        <span class="when ${u.late ? 'late' : ''}">${formatDayMonth(u.year, u.month, u.dueDay)}</span>
-        <span class="cat-icon" title="${esc(categoryOf(u.name))}">${iconSvg(iconOf(categoryOf(u.name)))}</span>
-        <span class="name" title="${esc(u.name)}">${esc(u.name)}<small>${u.late ? '<span class="neg">Te laat</span>' : esc(FREQ_LABELS[u.freq])}</small></span>
+    $('upcomingList').innerHTML = list.map((u, i) => {
+      const prev = list[i - 1], first = !prev || prev.dueDay !== u.dueDay || prev.month !== u.month || prev.year !== u.year, cat = categoryOf(u.name);
+      return `<li class="tl-row">${dayCell(first, u.year, u.month, u.dueDay, u.late ? 'late' : 'open', !byMonth)}
+        <span class="cat-icon" style="--c:${catColor(cat)}" title="${esc(cat)}">${iconSvg(iconOf(cat))}</span>
+        <span class="tl-name" title="${esc(u.name)}">${esc(u.name)}<small>${u.late ? '<span class="neg">Te laat</span>' : esc(FREQ_LABELS[u.freq])}</small></span>
         <b class="num">${euro(u.amount)}</b>
-        <button type="button" class="pay-btn" data-upcoming-pay="${u.year}:${u.month}:${esc(u.id)}" title="Markeer als betaald" aria-label="Betaald: ${esc(u.name)}"><i>${ICONS.check}</i>Betaald</button></li>`).join('')
+        <button type="button" class="pay-btn" data-upcoming-pay="${u.year}:${u.month}:${esc(u.id)}" title="Markeer als betaald" aria-label="Betaald: ${esc(u.name)}"><i>${ICONS.check}</i>Betaald</button></li>`;
+    }).join('')
       || `<li class="empty">${!byMonth ? 'Niets te betalen in deze periode.' : yr().expenses[selectedMonth].length ? 'Alles is betaald.' : 'Nog geen transacties deze maand.'}</li>`;
   }
   // Opbouw van het nettoloon van een maand, plus wat er uitgaat
@@ -1034,35 +1037,34 @@
   function renderExpenses() {
     const list = yr().expenses[selectedMonth], sum = total(list), paid = total(list.filter(e => e.paid)), net = monthSalary(yr().months[selectedMonth], selectedMonth, yr()).net;
     const status = document.querySelector('#txStatus .on').dataset.status;
-    const shown = list.filter(e => status === 'all' || (status === 'paid') === !!e.paid).sort((a, b) => a.dueDay - b.dueDay);
-    $('expenseMonthLabel').textContent = `Totaal ${lower(selectedMonth)} ${selectedYear}`;
-    $('monthExpenseTotal').textContent = euro(sum);
-    $('monthExpenseBalance').textContent = `Er blijft ${euro(net - sum)} over van je nettoloon`;
-    $('txTotals').innerHTML = `<span>Betaald <b>${euro(paid)}</b></span><span>Te betalen <b>${euro(sum - paid)}</b></span>`;
-    $('expenseProgress').style.width = `${Math.min(100, net > 0 ? sum / net * 100 : 0)}%`;
-    $('expenseProgress').style.background = sum > net ? 'var(--open)' : '';
+    const dayOf = e => clampDay(selectedYear, selectedMonth, e.dueDay), now = new Date(), today = now.getFullYear() === selectedYear && now.getMonth() === selectedMonth ? now.getDate() : 0;
+    const isLate = e => !e.paid && new Date(selectedYear, selectedMonth, dayOf(e) + 1) <= now;
+    const shown = list.filter(e => status === 'all' || (status === 'paid') === !!e.paid).sort((a, b) => dayOf(a) - dayOf(b)), left = round2(net - sum);
+    $('monthExpenseTotal').textContent = euro(sum - paid);
+    $('expenseProgress').style.width = `${sum ? paid / sum * 100 : 0}%`;
+    $('txTotals').innerHTML = [['Betaald', paid], [`Totaal ${lower(selectedMonth)}`, sum], ['Over van je nettoloon', left]].map(([l, v]) => `<div><dt>${l}</dt><dd class="${v < 0 ? 'neg' : ''}">${euro(v)}</dd></div>`).join('');
 
-    const row = e => `<li class="tx ${e.paid ? 'paid' : ''}">
+    const row = (e, i) => {
+      const day = dayOf(e), first = !i || dayOf(shown[i - 1]) !== day, same = shown.filter(x => dayOf(x) === day), cat = categoryOf(e.name);
+      const state = same.some(isLate) ? 'late' : same.every(x => x.paid) ? 'done' : 'open';
+      // Links staat de geplande dag; is er op een andere dag betaald, dan staat die erbij
+      const note = isLate(e) ? '<span class="neg">Te laat</span>' : e.paid && e.paidOn !== isoDate(selectedYear, selectedMonth, day) ? `Betaald ${formatDate(e.paidOn, selectedYear)}, ${FREQ_LABELS[e.freq].toLowerCase()}` : FREQ_LABELS[e.freq];
+      return `<li class="tl-row ${e.paid ? 'paid' : ''}">${dayCell(first, selectedYear, selectedMonth, day, state)}
+        <span class="cat-icon" style="--c:${catColor(cat)}" title="${esc(cat)}">${iconSvg(iconOf(cat))}</span>
+        <span class="tl-name" title="${esc(e.name)}">${esc(e.name)}<small>${note}</small></span>
+        <b class="num">${euro(e.amount)}</b>
         <button type="button" class="tick" data-toggle-paid="${esc(e.id)}" aria-pressed="${!!e.paid}" title="${e.paid ? 'Markeer als onbetaald' : 'Markeer als betaald'}" aria-label="Betaald: ${esc(e.name)}">${e.paid ? ICONS.check : ''}</button>
-        <div class="tx-name"><b>${esc(e.name)}</b><small>${FREQ_LABELS[e.freq]}, <span class="nowrap">${e.paid ? `betaald ${formatDate(e.paidOn, selectedYear)}` : `te betalen op ${formatDayMonth(selectedYear, selectedMonth, e.dueDay)}`}</span></small></div>
-        <span class="num">${euro(e.amount)}</span>${iconBtn('edit-exp', e.id, 'Bewerken', 'edit')}${iconBtn('del-exp', e.id, 'Verwijderen', 'trash', 'del')}</li>`;
-    $('txList').innerHTML = CATS.map(c => {
-      const own = shown.filter(e => categoryOf(e.name) === c);
-      if (!own.length) return '';
-      const all = total(own), done = total(own.filter(e => e.paid));
-      return `<section class="tx-group" style="--c:${catColor(c)}"><header>
-          <span class="cat-icon">${iconSvg(iconOf(c))}</span>
-          <div><h3>${esc(c)}</h3><small>${sum ? Math.round(all / sum * 100) : 0}% van de maand</small></div>
-          <div class="num"><b>${euro(all)}</b><small>${done < all ? `${euro(all - done)} open` : 'Alles betaald'}</small></div>
-          <div class="progress"><div style="width:${all ? done / all * 100 : 0}%;background:var(--paid)"></div></div></header>
-        <ul>${own.map(row).join('')}</ul></section>`;
-    }).join('') || '<p class="empty">Geen transacties om te tonen.</p>';
+        <span class="tl-ops">${iconBtn('edit-exp', e.id, 'Bewerken', 'edit')}${iconBtn('del-exp', e.id, 'Verwijderen', 'trash', 'del')}<button type="button" class="icon-btn" data-more-exp aria-haspopup="listbox" aria-label="Meer: ${esc(e.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5h.01M12 12h.01M12 19h.01"/></svg></button></span></li>`;
+    };
+    const rows = shown.map(row), at = shown.findIndex(e => dayOf(e) >= today);
+    if (today && rows.length) rows.splice(at < 0 ? rows.length : at, 0, '<li class="tl-now">Vandaag</li>');
+    $('txList').innerHTML = rows.join('') || '<li class="empty">Geen transacties om te tonen.</li>';
 
     const present = new Set(list.map(e => key(e.name)));
     const names = data.catalog.map(c => c.name).filter(n => !present.has(key(n))).sort((a, b) => CATS.indexOf(categoryOf(a)) - CATS.indexOf(categoryOf(b)) || a.localeCompare(b));
-    $('expenseNamesList').innerHTML = '<button type="button" class="btn primary" data-new-payment style="flex:none">+ Nieuwe betaling</button>' + names.map(name => {
-      const prev = findPreviousPayment(name);
-      return `<button type="button" draggable="true" class="chip" data-suggestion-name="${esc(name)}"><span>${esc(name)}</span>${prev ? `<small>${euro(prev.amount)}</small>` : ''}</button>`;
+    $('expenseNamesList').innerHTML = names.map(name => {
+      const prev = findPreviousPayment(name), cat = categoryOf(name);
+      return `<button type="button" draggable="true" class="chip" data-suggestion-name="${esc(name)}"><span class="with-icon" style="--c:${catColor(cat)}">${iconSvg(iconOf(cat))}${esc(name)}</span>${prev ? `<small>${euro(prev.amount)}</small>` : ''}</button>`;
     }).join('');
   }
   function openExpenseModal(exp = null) {
@@ -1687,8 +1689,8 @@
     save(item.name, `Betaald, ${euro(item.amount)}`);
   };
 
+  $('newPaymentBtn').onclick = () => openExpenseModal();
   $('expenseNamesList').onclick = e => {
-    if (e.target.closest('[data-new-payment]')) return openExpenseModal();
     const chip = e.target.closest('[data-suggestion-name]');
     if (chip) addSuggestion(chip.dataset.suggestionName);
   };
@@ -1708,6 +1710,11 @@
   $('txList').onclick = e => {
     const btn = e.target.closest('button');
     if (!btn) return;
+    // Op een telefoon staan bewerken en verwijderen achter één knop
+    if ('moreExp' in btn.dataset) {
+      if (openMenu?.trigger === btn) return closeMenu();
+      return showMenu(btn, [{ value: 'edit', text: 'Bewerken' }, { value: 'del', text: 'Verwijderen' }], v => btn.parentElement.querySelector(`[data-${v}-exp]`).click());
+    }
     const { togglePaid, editExp, delExp } = btn.dataset, list = yr().expenses[selectedMonth], item = list.find(x => x.id === (togglePaid || editExp || delExp));
     if (!item) return;
     if (editExp) return openExpenseModal(item);
@@ -1768,20 +1775,6 @@
     const count = 1 + plan.add.length + plan.change.length, wide = count > 1 || plan.remove.length || target !== list;
     save(name, `${old ? 'Bijgewerkt' : 'Toegevoegd'}${count > 1 ? `, ${count} transacties` : ` in ${lower(month)} ${selectedYear}`}`, { undo: wide && (() => { undo.reverse().forEach(f => f()); undo.length = 0; renderAll(); }) })
       || showToast(name, 'Niets gewijzigd', { type: 'info' });
-  };
-  $('copyMonthBtn').onclick = () => {
-    const next = selectedMonth + 1, months = MONTHS.map((m, i) => [i, `${m} ${selectedYear}`]);
-    if (data.years[selectedYear + 1]) months.push([12, `${MONTHS[0]} ${selectedYear + 1}`]);
-    $('copyTarget').innerHTML = months.map(([i, m]) => `<option value="${i}" ${i === selectedMonth ? 'disabled' : i === next ? 'selected' : ''}>${m}</option>`).join('');
-    openModal('copyModal');
-  };
-  $('copyConfirm').onclick = () => {
-    const picked = Number($('copyTarget').value), year = selectedYear + Math.floor(picked / 12), month = picked % 12, target = data.years[year].expenses[month];
-    const items = yr().expenses[selectedMonth].filter(e => !e.paid && !target.some(x => key(x.name) === key(e.name)));
-    items.forEach(e => target.push({ ...e, id: newId() }));
-    closeModals();
-    save(`${items.length} ${items.length === 1 ? 'transactie' : 'transacties'} gekopieerd`, `Naar ${lower(month)} ${year}`)
-      || showToast('Niets gekopieerd', `Alles is al betaald of staat al in ${lower(month)} ${year}`, { type: 'info' });
   };
 
   $('goalCancel').onclick = () => setGoalForm(null);

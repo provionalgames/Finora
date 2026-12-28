@@ -82,7 +82,7 @@ main { flex:1 0 auto; width:100%; padding:16px var(--pad) 24px; }
 
 /* ---------- Bouwstenen ---------- */
 .card { min-width:0; padding:18px 20px; background:var(--surface); border:1px solid var(--line); border-radius:14px; box-shadow:0 1px 2px rgba(15,23,42,.04); }
-.cat-card, .tx-group { border:1px solid var(--line); border-top:4px solid var(--c); border-radius:14px; padding:12px 14px; }
+.cat-card { border:1px solid var(--line); border-top:4px solid var(--c); border-radius:14px; padding:12px 14px; }
 /* Icoon van een categorie, in de kleur van die categorie */
 .cat-icon { display:grid; place-items:center; width:36px; height:36px; flex:none; padding:0; border:1px solid transparent; border-radius:10px; background:color-mix(in srgb, var(--c) 18%, transparent); color:color-mix(in srgb, var(--c) 65%, var(--ink)); }
 :is(.cat-icon, .with-icon) svg { width:20px; height:20px; flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
@@ -169,8 +169,7 @@ body.dark .select-trigger { background:var(--surface-2); }
 .select-trigger .with-icon svg { display:inline; margin-right:8px; vertical-align:-4px; }
 .select-menu { position:fixed; z-index:80; max-height:260px; overflow-y:auto; scrollbar-width:thin; padding:6px; border:1px solid var(--line); border-radius:14px; background:var(--surface); box-shadow:var(--shadow); }
 .select-menu button { display:flex; align-items:center; justify-content:space-between; gap:16px; width:100%; padding:8px 12px; border:0; border-radius:8px; background:none; text-align:left; white-space:nowrap; }
-.select-menu button:disabled { opacity:.45; cursor:default; }
-.select-menu button:hover:not(:disabled), .select-menu button:focus-visible { background:var(--surface-2); }
+.select-menu button:hover, .select-menu button:focus-visible { background:var(--surface-2); }
 .select-menu .active { font-weight:600; }
 .select-menu .active::after { content:"✓"; color:var(--green-text); }
 
@@ -263,16 +262,34 @@ tr:hover > td > .pay-toggle::after, .pay-toggle[aria-expanded="true"]::after { o
 .chart-tip .rest { margin-top:5px; padding-top:8px; border-top:1px solid var(--line); }
 .upcoming { container-type:inline-size; }
 #upcomingList { --row:56px; flex:none; height:calc(5 * var(--row)); overflow-y:auto; scrollbar-width:thin; margin:0 -12px 0 0; padding-right:12px; }
-#upcomingList li { display:grid; grid-template-columns:auto auto minmax(0,1fr) auto auto; gap:12px; align-items:center; height:var(--row); border-top:1px solid var(--line); }
-#upcomingList li:first-child { border-top:0; }
-#upcomingList .empty { display:grid; grid-template-columns:1fr; height:100%; padding:0; }
-#upcomingList .when { font-size:var(--t2); color:var(--muted); }
-#upcomingList .late { color:var(--open-text); font-weight:600; }
-#upcomingList .cat-icon { width:32px; height:32px; }
-#upcomingList .cat-icon svg { width:18px; height:18px; }
+#upcomingList .empty { display:grid; place-items:center; height:100%; padding:0; }
+/* Tijdlijn van Transacties en Komende transacties: elke rij is even hoog, ook met meer rijen op één dag */
+.tl-row { display:grid; grid-template-columns:30px 12px 32px minmax(0,1fr) auto auto auto; gap:12px; align-items:center; height:var(--row); }
+.tl-day { text-align:center; line-height:1.15; color:var(--ink); }
+.tl-day b { display:block; font-size:var(--t4); }
+.tl-day small { display:block; font-size:var(--t1); }
+.tl-day.late, .tl-day.late small { color:var(--open-text); }
+.tl-day.done { color:var(--muted); }
+/* Lijn over de volle hoogte van de rij, met een bolletje bij de eerste rij van een dag */
+.tl-dot { position:relative; align-self:stretch; }
+.tl-dot::before { content:""; position:absolute; inset:0 5px; background:var(--line); }
+.tl-row:first-child .tl-dot::before { top:50%; }
+.tl-row:last-child .tl-dot::before { bottom:50%; }
+.tl-row:only-child .tl-dot::before { display:none; }
+.tl-dot:not(.none)::after { content:""; position:absolute; left:0; top:calc(50% - 6px); width:12px; height:12px; border:2px solid var(--surface); border-radius:50%; background:var(--green); }
+.tl-dot.late::after { background:var(--open); }
+.tl-dot.done::after { background:var(--paid); }
+.tl-row .cat-icon { width:32px; height:32px; }
+.tl-row .cat-icon svg { width:18px; height:18px; }
 /* Hoogstens twee regels: een lange naam neemt de plaats van de frequentie in */
-#upcomingList .name { max-height:2.6em; overflow:hidden; overflow-wrap:anywhere; line-height:1.3; }
-#upcomingList .name small { display:block; }
+.tl-name { max-height:2.6em; overflow:hidden; overflow-wrap:break-word; hyphens:auto; line-height:1.3; font-weight:500; }
+.tl-name small { display:block; font-weight:400; }
+.paid .tl-name { color:var(--muted); }
+.tl-ops { display:flex; }
+.tl-ops [data-more-exp] { display:none; }
+.tl-ops [data-more-exp] svg { stroke-width:3; }
+.tl-now { display:flex; align-items:center; gap:12px; height:24px; color:var(--green-text); font-size:var(--t2); font-weight:600; }
+.tl-now::after { content:""; flex:1; height:2px; background:var(--green); }
 /* Rondje zoals bij Transacties: leeg = nog te doen, groen vinkje bij aanwijzen */
 .pay-btn { display:inline-flex; align-items:center; gap:7px; min-height:32px; padding:4px 12px 4px 7px; border:1px solid var(--input-border); border-radius:99px; background:none; color:var(--muted); font-size:var(--t2); font-weight:500; white-space:nowrap; transition:background .15s, border-color .15s, color .15s; }
 .pay-btn i { display:grid; place-items:center; width:18px; height:18px; border:2px solid var(--input-border); border-radius:50%; color:transparent; transition:inherit; }
@@ -281,7 +298,7 @@ tr:hover > td > .pay-toggle::after, .pay-toggle[aria-expanded="true"]::after { o
 .pay-btn:is(:hover, :focus-visible, :active) i { border-color:var(--paid); background:var(--paid); color:#fff; }
 /* Smalle kaart: alleen het rondje, zodat de naam plaats houdt */
 @container (max-width:440px) {
-  #upcomingList li { gap:10px; }
+  #upcomingList .tl-row { gap:8px; }
   .pay-btn { gap:0; padding:6px; font-size:0; }
 }
 .empty { padding:24px 0; text-align:center; color:var(--muted); }
@@ -372,19 +389,16 @@ tr:hover > td > .pay-toggle::after, .pay-toggle[aria-expanded="true"]::after { o
 .chip small { flex:none; }
 .chip:hover { border-color:var(--green); background:var(--green-soft); color:var(--green-text); }
 #dueCard.drag-over { border-color:var(--green); box-shadow:0 0 0 3px var(--ring); }
-.tx-bar { display:flex; flex-wrap:wrap; gap:8px; justify-content:space-between; align-items:center; }
-#txTotals { margin-bottom:10px; }
-#txList { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 350px), 1fr)); gap:var(--gap); margin-top:var(--gap); align-items:start; }
-.tx-group { padding-bottom:4px; }
-.tx-group header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0 12px; margin-bottom:8px; }
-.tx-group header > .cat-icon + div { flex:1 1 0; min-width:0; overflow-wrap:anywhere; }
-.tx-group header > div:not(.progress) { display:flex; flex-direction:column; }
-.tx-group header h3, .tx-group header b { font-size:var(--t4); }
-.tx-group header .progress { height:4px; margin-top:8px; }
-.tx { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto auto; gap:2px; align-items:center; padding:7px 0; border-top:1px solid var(--line); }
-.tx-name { padding:0 8px; line-height:1.35; overflow-wrap:anywhere; }
-.tx-name b { display:block; font-weight:500; }
-.tx .num { padding-right:4px; font-weight:600; }
+#txTotals { margin:12px 0; }
+#txTotals div { display:flex; justify-content:space-between; gap:12px; padding:6px 0; border-top:1px solid var(--line); }
+#txTotals dt { color:var(--muted); }
+#txTotals dd { margin:0; font-weight:600; }
+#newPaymentBtn { width:100%; }
+.tx-layout aside .big { margin-bottom:10px; }
+.tx-layout aside .progress > div { background:var(--paid); }
+.tx-layout aside { order:-1; }
+.chip .with-icon svg { width:17px; height:17px; }
+#txList { --row:56px; margin-top:12px; }
 .tick { display:grid; place-items:center; width:24px; height:24px; padding:0; border:2px solid var(--input-border); border-radius:50%; background:none; }
 .tick svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:3; stroke-linecap:round; stroke-linejoin:round; }
 .tick:hover { border-color:var(--paid); }
@@ -405,7 +419,7 @@ tr:hover > td > .pay-toggle::after, .pay-toggle[aria-expanded="true"]::after { o
 .goal-top { display:flex; gap:4px; align-items:center; }
 .goal-top > div:nth-child(2) { flex:1; min-width:0; padding-left:10px; }
 #goalList > .empty { padding:24px; }
-:is(#goalList, #txList) > .empty { grid-column:1 / -1; }
+#goalList > .empty { grid-column:1 / -1; }
 .goal-top h2 { overflow-wrap:anywhere; }
 .goal-facts { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px; margin:14px 0 10px; }
 .goal-facts > div { padding:8px 10px; }
@@ -525,7 +539,8 @@ footer { flex:none; display:flex; align-items:center; gap:8px 16px; min-height:c
   .pay-cols { grid-template-columns:minmax(0,1fr) minmax(0,1.3fr); }
   .pay-cols > :last-child { grid-column:1 / -1; flex-direction:row; }
   .pay-cols > :last-child > * { flex:1; }
-  .tx-layout { grid-template-columns:300px minmax(0,1fr); }
+  .tx-layout { grid-template-columns:minmax(0,1fr) 320px; }
+  .tx-layout aside { order:0; }
   #expenseNamesList { flex-direction:column; }
 }
 @media (min-width:1100px) {
@@ -561,11 +576,6 @@ footer { flex:none; display:flex; align-items:center; gap:8px 16px; min-height:c
   .cal-grid:has(> :nth-child(36)) .day { min-height:calc(32px + 4 * 22px); gap:2px; padding-block:3px; }
   .cal-grid:has(> :nth-child(36)) .day > b { line-height:22px; }
 }
-/* Categorieën onder elkaar in kolommen: geen lege plaats naast een korte categorie */
-@media (min-width:1100px) and (max-height:1100px), (min-width:900px) and (orientation:portrait) {
-  #txList { display:block; columns:350px; column-gap:var(--gap); }
-  .tx-group { margin-bottom:var(--gap); break-inside:avoid; }
-}
 /* Alles wat dichter op elkaar kan, zodat een pagina zonder schuiven past */
 @media (min-width:1100px) and (max-height:1100px) {
   :root { --gap:12px; }
@@ -593,10 +603,9 @@ footer { flex:none; display:flex; align-items:center; gap:8px 16px; min-height:c
   .pay-table .group th { padding:12px 8px 4px; }
   .input-rows :is(label, .row) { min-height:40px; padding:2px 0; }
   .chip { min-height:34px; padding-block:4px; }
-  .tx-group { padding-top:8px; }
-  .tx { padding:5px 0; }
+  #txList { --row:48px; }
   /* De namen schuiven in hun eigen kaart */
-  #expenseNamesList { gap:6px; max-height:calc(100dvh - 304px); margin-right:-12px; padding-right:12px; overflow-y:auto; scrollbar-width:thin; }
+  #expenseNamesList { gap:6px; max-height:calc(100dvh - 588px); margin-right:-12px; padding-right:12px; overflow-y:auto; scrollbar-width:thin; }
 }
 @media (min-width:1100px) and (max-height:900px) {
   .topbar { min-height:52px; padding-block:6px; }
@@ -617,7 +626,7 @@ footer { flex:none; display:flex; align-items:center; gap:8px 16px; min-height:c
   .kpis { margin-bottom:8px; }
   .input-rows :is(label, .row) { min-height:35px; padding:1px 0; }
   .input-rows :is(.field, .combo, .select-trigger) { height:32px; }
-  #expenseNamesList { max-height:calc(100dvh - 252px); }
+  #expenseNamesList { max-height:calc(100dvh - 516px); }
   #calTotals { margin-top:8px; }
 }
 /* Weinig hoogte of een telefoon: meldingen tonen al dat iets bewaard is, de voettekst komt terug als er iets mis is */
@@ -702,7 +711,11 @@ footer { flex:none; display:flex; align-items:center; gap:8px 16px; min-height:c
   .goal .actions .btn { flex:1 0 auto; }
   #dueCard { padding:0; border:0; background:none; box-shadow:none; }
   #dueCard .seg { background:color-mix(in srgb, var(--ink) 4%, var(--bg)); }
-  .tx-group { background:var(--surface); }
+  #txList .tl-row { grid-template-columns:28px 12px 30px minmax(0,1fr) auto auto auto; gap:6px; font-size:14px; }
+  #txList .tl-dot::after { border-color:var(--bg); }
+  .tl-ops .icon-btn { width:26px; }
+  .tl-ops .icon-btn:not([data-more-exp]) { display:none; }
+  .tl-ops [data-more-exp] { display:grid; }
   .adder { flex-wrap:wrap; }
   .adder .select { flex:1; width:auto; }
   /* Tarieftabellen passen zonder schuiven */

@@ -7,7 +7,7 @@
   <meta name="description" content="Persoonlijke loon- en budgetplanner voor bedienden (PC 200)">
   <link rel="icon" id="favicon" type="image/svg+xml" href="icons/favicon.svg?v=2">
   <script async src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js" integrity="sha384-dug+JxfBvklEQdJ4AYuBBAIScUz0bVN73xpy273gcAwHjb3qI0fXmuYNaNfdyYJG" crossorigin="anonymous"></script>
-  <link rel="stylesheet" href="css/styles.css?v=67">
+  <link rel="stylesheet" href="css/styles.css?v=69">
 </head>
 <body>
   <header class="topbar">
@@ -119,25 +119,24 @@
     <!-- TRANSACTIES -->
     <section id="expensesPanel" class="tabpanel hidden">
       <div class="tx-layout">
-        <aside class="card">
-          <h2>Snel toevoegen</h2>
-          <p class="note">Klik op een naam; het vorige bedrag wordt overgenomen.</p>
-          <div id="expenseNamesList"></div>
-        </aside>
-        <div class="stack">
-          <div class="card">
-            <div class="head"><div><h2 id="expenseMonthLabel"></h2><p class="note" id="monthExpenseBalance"></p></div><div id="monthExpenseTotal" class="big"></div></div>
-            <div id="txTotals" class="totals"></div>
-            <div class="progress"><div id="expenseProgress"></div></div>
-          </div>
-          <div class="card" id="dueCard">
-            <div class="tx-bar">
-              <div class="seg" id="txStatus"><button type="button" data-status="all" class="on">Alles</button><button type="button" data-status="due">Te betalen</button><button type="button" data-status="paid">Betaald</button></div>
-              <button type="button" class="btn soft" id="copyMonthBtn">Kopieer naar maand</button>
-            </div>
-            <div id="txList"></div>
-          </div>
+        <div class="card" id="dueCard">
+          <div class="seg" id="txStatus"><button type="button" data-status="all" class="on">Alles</button><button type="button" data-status="due">Te betalen</button><button type="button" data-status="paid">Betaald</button></div>
+          <ul id="txList"></ul>
         </div>
+        <aside class="stack">
+          <div class="card">
+            <h2>Nog te betalen</h2>
+            <div id="monthExpenseTotal" class="big"></div>
+            <div class="progress"><div id="expenseProgress"></div></div>
+            <dl id="txTotals"></dl>
+            <button type="button" class="btn primary" id="newPaymentBtn">+ Nieuwe betaling</button>
+          </div>
+          <div class="card">
+            <h2>Snel toevoegen</h2>
+            <p class="note">Klik op een naam; het vorige bedrag wordt overgenomen.</p>
+            <div id="expenseNamesList"></div>
+          </div>
+        </aside>
       </div>
     </section>
 
@@ -302,16 +301,6 @@
     </div>
   </div>
 
-  <!-- KOPIEER -->
-  <div id="copyModal" class="modalbg hidden">
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="copyHeading">
-      <h2 id="copyHeading">Kopieer naar maand</h2>
-      <p class="note">Kopieert de onbetaalde transacties van deze maand. Namen die er al staan, worden overgeslagen.</p>
-      <label><span>Doelmaand</span><select id="copyTarget"></select></label>
-      <div class="buttons"><button type="button" class="btn plain" data-close>Annuleren</button><button type="button" class="btn primary" id="copyConfirm">Kopiëren</button></div>
-    </div>
-  </div>
-
   <!-- VERWIJDER JAAR -->
   <div id="deleteYearModal" class="modalbg hidden">
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="deleteHeading">
@@ -339,6 +328,6 @@
     </div>
   </div>
 
-  <script src="js/app.js?v=55"></script>
+  <script src="js/app.js?v=58"></script>
 </body>
 </html>
