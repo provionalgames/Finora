@@ -304,7 +304,7 @@
   let selectedYear = Math.max(...Object.keys(data.years).map(Number));
   let selectedMonth = new Date().getMonth();
   let calDay = 0;
-  let openPay = ''; // regel van de loonberekening die is opengeklapt
+  const openLines = new Set(); // loonberekening: opengeklapte groepen en regels, standaard is alles dicht
   let renameTarget = null;
   let goalEdit = null;
   let chart = null;
@@ -910,42 +910,60 @@
     el.addEventListener('blur', commit);
     el.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); commit(); } });
   }
-  // Rij: [naam, bedrag, soort]. Soort: plus, min, detail, subtotal, total of group
-  function payRow([label, value, cls = '']) {
-    if (cls === 'group') return `<tr class="group"><th colspan="2">${label}</th></tr>`;
-    const sign = value && cls === 'plus' ? '+ ' : value < 0 ? '− ' : '';
-    return `<tr class="${value || !/plus|min/.test(cls) ? cls : ''}"><td>${label}</td><td class="num">${sign}${euro(Math.abs(value))}</td></tr>`;
+  const payIcon = path => `<svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`;
+  // [veld, naam, eenheid, stap van de knoppen, icoon]
+  const ACTIVITY = [
+    ['otHours', 'Overuren', 'uur', 1, '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'],
+    ['holidayHours', 'Verlof', 'uur', 1, '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/>'],
+    ['abroadDays', 'Buitenland', 'dagen', 1, '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>'],
+    ['officeDays', 'Thuiswerk', 'dagen', 1, '<path d="M3 11l9-8 9 8M5 10v10h14V10"/>'],
+    ['km', 'Kilometers', 'km', 10, '<path d="M4 16v-4l2-5h12l2 5v4zM4 12h16M7 16v2M17 16v2"/>']
+  ];
+  const GIFT = '<path d="M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-2-4-6-4-5-1 .3 1 3 1 5 1zM12 7c2-4 6-4 5-1-.3 1-3 1-5 1z"/>', LEAF = '<path d="M5 19c0-9 5-14 15-14 0 10-5 15-13 13M5 21c1-5 4-8 8-10"/>';
+  // Maanden met vakantiegeld, ecocheques of een premie
+  const bonusMonths = () => [5, 11, data.bonusMonths.ecocheques, data.bonusMonths.premium];
+  function saveActivity(k, v) {
+    const [, label, unit] = ACTIVITY.find(x => x[0] === k);
+    yr().months[selectedMonth].activity[k] = v;
+    save(label, `${fmt(v, 0)} ${v === 1 && unit === 'dagen' ? 'dag' : unit} in ${lower(selectedMonth)} ${selectedYear}`);
   }
+  // Regel van de loonberekening: [naam, bedrag, soort, uitleg]. Soort: plus, min, subtotal of total
+  function payLine([label, value, cls = '', steps]) {
+    const text = `<span>${label}</span><span class="num">${/plus|min/.test(cls) ? `${value < 0 ? '−' : '+'} ` : ''}${euro(Math.abs(value))}</span>`;
+    return steps ? `<details class="pay-line ${cls}" ${openLines.has(label) ? 'open' : ''}><summary data-pay-line="${label}">${text}</summary><div class="pay-steps">${steps}</div></details>` : `<div class="pay-line ${cls}"><div>${text}</div></div>`;
+  }
+  const payLines = () => [...$('salaryRows').querySelectorAll('[data-pay-line]')];
+  const showPayAll = () => { $('payAllBtn').textContent = payLines().every(l => openLines.has(l.dataset.payLine)) ? 'Verberg alle details' : 'Toon alle details'; };
   function renderPayroll() {
     const y = yr(), m = y.months[selectedMonth], p = m.pay, a = m.activity;
     const c = monthSalary(m, selectedMonth, y), relance = a.otType === 'relance';
     // Regel met de naam links en het veld met zijn eenheid rechts
     const row = (label, control, unit = '') => `<label><span>${label}</span>${control}${unit ? `<small>${unit}</small>` : ''}</label>`;
     const when = `in ${lower(selectedMonth)} ${selectedYear}`;
-    const ACTIVITY = [['otHours', 'Overuren', 'uur'], ['holidayHours', 'Verlof', 'uur'], ['abroadDays', 'Buitenland', 'dagen'], ['officeDays', 'Thuiswerk', 'dagen'], ['km', 'Beroepskilometers', 'km']];
     const RATES = [['abroadDay', 'Buitenland per dag'], ['homeOfficeMonth', 'Thuiswerk per maand'], ['kmComp', 'Vergoeding per km']];
     const input = (id, value, extra = '') => `<input id="${id}" class="field" inputmode="decimal" value="${value}" ${extra}>`;
     const optional = (k, label) => row(label, `<div class="combo"><input id="pay_${k}Enabled" type="checkbox" aria-label="${label} meetellen" ${p[k + 'Enabled'] ? 'checked' : ''}><input id="pay_${k}" type="text" inputmode="decimal" value="${p[k + 'Enabled'] ? fmt(p[k]) : ''}" ${p[k + 'Enabled'] ? '' : 'disabled'}></div>`, '€');
 
-    $('paySummary').innerHTML = [['Netto salaris', c.net], ['Bruto maandloon', c.bruto], ['Belastingen en RSZ', c.rsz + c.withholding - (relance ? 0 : c.otReduction)], ['Vergoedingen', c.abroadAllowance + c.kmAllowance + c.homeAllowance]]
-      .map(([l, v]) => `<div class="card kpi"><span>${l}</span><strong>${euro(v)}</strong></div>`).join('');
-
     $('rateWarning').classList.toggle('hidden', y.limits.checked);
     $('rateWarningText').textContent = `De tarieven voor ${selectedYear} zijn nog niet bevestigd. Het nettoloon is een schatting.`;
-    $('activityMonthPill').textContent = `${MONTHS[selectedMonth]} ${selectedYear}`;
-    $('activityInputs').innerHTML = row('Soort overuren', `<select id="act_otType"><option value="gross" ${relance ? '' : 'selected'}>Met toeslag</option><option value="relance" ${relance ? 'selected' : ''}>Netto, vrijwillig</option></select>`)
-      + ACTIVITY.map(([k, l, unit]) => row(l, input('act_' + k, fmt(a[k], 0)), unit)).join('');
-    if (y.abroad[selectedMonth].length) {
-      const el = $('act_abroadDays');
-      el.readOnly = true;
-      el.title = 'Geteld uit de kalender. Pas de dagen aan in Jaaroverzicht → Kalender.';
-      el.previousElementSibling.textContent = 'Buitenland (kalender)';
-    }
-    $('act_otType').onchange = e => { a.otType = e.target.value; save('Soort overuren', `${a.otType === 'relance' ? 'Netto, vrijwillig' : 'Met toeslag'} ${when}`); };
-    ACTIVITY.forEach(([k, label, unit]) => bindCommitInput($('act_' + k), v => { a[k] = v; save(label, `${fmt(v, 0)} ${v === 1 && unit === 'dagen' ? 'dag' : unit} ${when}`); }));
 
-    $('salaryInputs').innerHTML = row('Bruto maandloon', input('pay_gross', fmt(p.gross)), '€') + row('Belastingvrije som', input('pay_taxFreeBase', p.taxFreeBase ? fmt(p.taxFreeBase) : '', `placeholder="${fmt(c.taxFreeBase)}" title="Leeg = het bedrag van het jaar"`), '€') + optional('phone', 'Telefoon VAA') + optional('carVaa', 'Wagen VAA')
+    // Tegels: wat je deze maand deed en wat het oplevert
+    const cap = Number(y.vacation.cap) || 152, leave = round2(cap - y.months.reduce((t, x) => t + (Number(x.activity.holidayHours) || 0), 0)), calendar = y.abroad[selectedMonth].length > 0;
+    const gain = v => v ? [`+ ${euro(v)}`, 'plus'] : [''];
+    const EFFECT = { otHours: relance ? gain(c.ot.relanceNet) : gain(c.ot.grossPay), holidayHours: leave < 0 ? [`${fmt(-leave, 0)} u te veel`, 'neg'] : [`nog ${fmt(leave, 0)} u`], abroadDays: gain(c.abroadAllowance), officeDays: gain(c.homeAllowance), km: gain(c.kmAllowance) };
+    const HINT = { otHours: relance ? 'Netto, vrijwillig' : 'Bruto, met toeslag', holidayHours: `Resterend van ${fmt(cap, 0)} uur in ${selectedYear}` };
+    $('activityInputs').innerHTML = ACTIVITY.map(([k, label, unit, step, path]) => {
+      const locked = k === 'abroadDays' && calendar, [text, cls = ''] = EFFECT[k], btn = (by, sign, word) => locked ? '' : `<button type="button" data-step="${k}:${by}" aria-label="${label}: ${word}">${sign}</button>`;
+      return `<div class="card tile"><label class="with-icon" for="act_${k}">${payIcon(path)}${label}</label><small class="${cls}" title="${HINT[k] || ''}">${text}</small>
+        <div class="stepper">${btn(-step, '−', 'minder')}<span>${input('act_' + k, fmt(a[k], 0), locked ? 'readonly title="Geteld uit de kalender. Pas de dagen aan in Jaaroverzicht → Kalender."' : '')}<small>${Number(a[k]) === 1 && unit === 'dagen' ? 'dag' : unit}${locked ? ', uit kalender' : ''}</small></span>${btn(step, '+', 'meer')}</div></div>`;
+    }).join('');
+    ACTIVITY.forEach(([k]) => bindCommitInput($('act_' + k), v => saveActivity(k, v)));
+
+    $('salaryInputsNote').textContent = `Gelden voor ${lower(selectedMonth)} ${selectedYear}. Klik op een waarde om ze te wijzigen`;
+    $('salaryInputs').innerHTML = row('Soort overuren', `<select id="act_otType"><option value="gross" ${relance ? '' : 'selected'}>Met toeslag</option><option value="relance" ${relance ? 'selected' : ''}>Netto, vrijwillig</option></select>`)
+      + row('Bruto maandloon', input('pay_gross', fmt(p.gross)), '€') + row('Belastingvrije som', input('pay_taxFreeBase', p.taxFreeBase ? fmt(p.taxFreeBase) : '', `placeholder="${fmt(c.taxFreeBase)}" title="Leeg = het bedrag van het jaar"`), '€') + optional('phone', 'Telefoon VAA') + optional('carVaa', 'Wagen VAA')
       + RATES.map(([k, l]) => row(l, input('set_' + k, fmt(m.settings[k])), '€')).join('');
+    $('act_otType').onchange = e => { a.otType = e.target.value; save('Soort overuren', `${a.otType === 'relance' ? 'Netto, vrijwillig' : 'Met toeslag'} ${when}`); };
     RATES.forEach(([k, label]) => bindCommitInput($('set_' + k), v => { m.settings[k] = v; save(label, `${euro(v)} ${when}`); }));
     [['gross', 'Bruto maandloon'], ['taxFreeBase', 'Belastingvrije som'], ['phone', 'Telefoon VAA'], ['carVaa', 'Wagen VAA']].forEach(([k, label]) => bindCommitInput($('pay_' + k), v => { p[k] = v; save(label, `${k === 'taxFreeBase' && !v ? 'Bedrag van het jaar' : euro(v)} ${when}`); }));
     [['phoneEnabled', 'Telefoon VAA'], ['carVaaEnabled', 'Wagen VAA']].forEach(([k, label]) => $('pay_' + k).onchange = e => { p[k] = e.target.checked; save(label, `Telt ${p[k] ? '' : 'niet '}mee ${when}`); });
@@ -983,53 +1001,62 @@
       '2. Bijdrage voor het kwartaal', [spLabel, euro4(spAmount)], [`3 × ${euro4(spAmount)}`, sp.quarter, 'sum'],
       '3. Al betaald', ...sp.paid.map((v, i) => [MONTHS[sp.first + i], -v]), [c.bbsz < 0 ? `Terug in ${lower(selectedMonth)}` : `Nog in ${lower(selectedMonth)}`, Math.abs(c.bbsz), 'sum']]
       : [['RSZ-basis', sp.average], [spLabel, c.bbsz, 'sum']];
+    const allowances = round2(c.abroadAllowance + c.totalAllowances), cut = round2(c.salaryBeforeAllowances - c.rszBasis), extra = round2(c.holidayPayNet + c.ecocheques + c.premiumNet + c.bonus13Net);
     const rows = [
-      ['Bruto en RSZ', 0, 'group'],
+      ['Bruto', c.rszBasis, 'group', 'Maandloon, overuren en voordelen'],
       ['Bruto maandloon', c.bruto],
       !relance && ['Overuren', c.ot.grossPay, 'plus', c.ot.grossPay && [[`Uurloon: ${euro(c.bruto)} : 164,67 uur`, euro4(wage)], ['Met toeslag van 50%', euro4(round4(wage * 1.5))], [`${hours} × ${euro4(round4(wage * 1.5))}`, c.ot.grossPay, 'sum']]],
       p.phoneEnabled && ['Telefoon VAA', c.vaaPhone, 'plus'],
-      ['RSZ-basis', c.rszBasis, '', sum(['Bruto maandloon', c.bruto], [['Overuren', c.ot.grossPay], ['Telefoon VAA', c.vaaPhone]], 'RSZ-basis', c.rszBasis)],
+      ['RSZ-basis', c.rszBasis, 'subtotal', sum(['Bruto maandloon', c.bruto], [['Overuren', c.ot.grossPay], ['Telefoon VAA', c.vaaPhone]], 'RSZ-basis', c.rszBasis)],
+      ['RSZ en belastingen', cut, 'group', c.rszBasis ? `${Math.round(-cut / c.rszBasis * 100)}% van je bruto` : ''],
       ['RSZ-bijdrage (13,07%)', -c.rsz, 'min', [[`${euro(c.rszBasis)} × 13,07%`, c.rsz, 'sum']]],
       p.carVaaEnabled && ['Wagen VAA', c.vaaAuto, 'plus'],
       ['Belastbaar loon', c.taxableMonthly, 'subtotal', sum(['RSZ-basis', c.rszBasis], [['RSZ-bijdrage', -c.rsz], ['Wagen VAA', c.vaaAuto]], 'Belastbaar loon', c.taxableMonthly)],
-      ['Belastingen en inhoudingen', 0, 'group'],
       ['Bedrijfsvoorheffing', -c.withholding, 'min', taxSteps],
       !relance && ['Vermindering bedrijfsvoorheffing', c.otReduction, 'plus', c.otReduction && reductionSteps],
       ['Bijzondere bijdrage sociale zekerheid', -c.bbsz, c.bbsz < 0 ? 'plus' : 'min', specialSteps],
       p.phoneEnabled && ['Telefoon VAA', c.aftrekNatura, 'min'],
       p.carVaaEnabled && ['Wagen VAA', c.aftrekCarVaa, 'min'],
       ['Loon vóór vergoedingen', c.salaryBeforeAllowances, 'subtotal', sum(['Belastbaar loon', c.taxableMonthly], [['Bedrijfsvoorheffing', -c.withholding], ['Vermindering bedrijfsvoorheffing', c.otReduction], ['Bijzondere bijdrage', -c.bbsz], ['Telefoon VAA', c.aftrekNatura], ['Wagen VAA', c.aftrekCarVaa]], 'Loon vóór vergoedingen', c.salaryBeforeAllowances)],
-      ['Vergoedingen en resultaat', 0, 'group'],
+      ['Vergoedingen', allowances, 'group', 'Zonder belasting'],
       relance && ['Vrijwillige overuren (netto)', c.ot.relanceNet, 'plus', c.ot.relanceNet && [[`Uurloon: ${euro(c.bruto)} : 164,67 uur`, euro4(wage)], [`${hours} × ${euro4(wage)}`, c.ot.relanceNet, 'sum']]],
       ['Vergoeding buitenland', c.abroadAllowance, 'plus', c.abroadAllowance && [[`${fmt(a.abroadDays, 0)} ${Number(a.abroadDays) === 1 ? 'dag' : 'dagen'} × ${euro(m.settings.abroadDay)}`, c.abroadAllowance, 'sum']]],
       c.kmAllowance > 0 && ['Kilometervergoeding', c.kmAllowance, 'plus', [[`${fmt(a.km, 0)} km × ${euro(m.settings.kmComp)}`, c.kmAllowance, 'sum']]],
-      c.homeAllowance > 0 && ['Thuiswerkvergoeding', c.homeAllowance, 'plus'],
+      c.homeAllowance > 0 && ['Thuiswerkvergoeding', c.homeAllowance, 'plus', [['Vast bedrag per maand, vanaf 1 dag', c.homeAllowance, 'sum']]],
+      ["Extra's", extra, 'group', `Alleen in ${lower(selectedMonth)}`],
       selectedMonth === 5 && ['Netto dubbel vakantiegeld', c.holidayPayNet, 'plus', c.holidayPayNet && slip(holidayRows)],
       c.ecocheques > 0 && ['Ecocheques', c.ecocheques, 'plus'],
       selectedMonth === data.bonusMonths.premium && ['Netto jaarlijkse premie', c.premiumNet, 'plus', c.premiumNet && slip(premiumRows)],
       selectedMonth === 11 && ['Netto eindejaarspremie', c.bonus13Net, 'plus', c.bonus13Net && slip(bonus13Rows)],
       ['Netto salaris', c.net, 'total', sum(['Loon vóór vergoedingen', c.salaryBeforeAllowances], [['Vrijwillige overuren', c.ot.relanceNet], ['Vergoeding buitenland', c.abroadAllowance], ['Kilometervergoeding', c.kmAllowance], ['Thuiswerkvergoeding', c.homeAllowance], ['Netto dubbel vakantiegeld', c.holidayPayNet], ['Ecocheques', c.ecocheques], ['Netto jaarlijkse premie', c.premiumNet], ['Netto eindejaarspremie', c.bonus13Net]], 'Netto salaris', c.net)]
     ].filter(Boolean);
-    $('salaryRows').innerHTML = rows.map(([label, value, cls, steps]) => {
-      if (!steps) return payRow([label, value, cls]);
-      const open = openPay === label;
-      return payRow([`<button type="button" class="pay-toggle" data-pay-line="${label}" aria-expanded="${open}" title="${open ? 'Verberg' : 'Toon'} de berekening">${label}</button>`, value, cls]) + (open ? `<tr class="steps"><td colspan="2"><div class="pay-steps">${steps.map(step).join('')}</div></td></tr>` : '');
-    }).join('');
+    // Regels zonder bedrag en lege groepen vallen weg
+    const groups = [], result = rows.pop();
+    rows.forEach(r => { if (r[2] === 'group') groups.push({ name: r[0], total: r[1], note: r[3], lines: [] }); else if (r[1]) groups.at(-1).lines.push(r); });
+    const line = ([label, value, cls, steps]) => payLine([label, value, cls, steps && steps.map(step).join('')]);
+    $('salaryRows').innerHTML = groups.filter((g, i) => !i || g.lines.length).map((g, i) => `<details class="pay-group" ${openLines.has(g.name) ? 'open' : ''}><summary data-pay-line="${g.name}"><span>${g.name}<small>${g.note}</small></span><b class="${!i ? '' : g.total < 0 ? 'neg' : 'plus'}">${!i ? '' : g.total < 0 ? '− ' : '+ '}${euro(Math.abs(g.total))}</b></summary>${g.lines.map(line).join('')}</details>`).join('') + line(result);
+    showPayAll();
 
-    $('holidayPayRows').innerHTML = holidayRows.map(payRow).join('');
-    $('bonus13Rows').innerHTML = bonus13Rows.map(payRow).join('');
-    // Alleen tonen in de maand waarin ze betaald worden
-    const cards = [['holidayCard', 5], ['ecoCard', data.bonusMonths.ecocheques], ['premiumCard', data.bonusMonths.premium], ['bonus13Card', 11]];
-    cards.forEach(([id, month]) => $(id).classList.toggle('hidden', selectedMonth !== month));
-    $('bonusCards').classList.toggle('hidden', !cards.some(([, month]) => selectedMonth === month));
-    $('ecoInputs').innerHTML = row('Bedrag per jaar', input('bonus_ecocheques', fmt(y.bonuses.ecocheques)), '€');
-    $('premiumInputs').innerHTML = row('Bruto premie', input('bonus_premium', fmt(y.bonuses.premium)), '€') + row('Sociale inhouding', input('bonus_premiumCut', fmt(y.bonuses.premiumCut)), '€');
-    [['ecocheques', 'Ecocheques'], ['premium', 'Bruto premie'], ['premiumCut', 'Sociale inhouding']].forEach(([k, label]) => bindCommitInput($('bonus_' + k), v => { y.bonuses[k] = v; save(label, `${euro(v)} in ${y.year}`); }));
-    $('premiumRows').innerHTML = premiumRows.map(payRow).join('');
-    [['holidayPayMonths', 'holidayMonths', c.hMonths, 'Vakantiegeld'], ['bonus13Months', 'bonus13Months', c.bMonths, 'Eindejaarspremie']].forEach(([id, k, current, label]) => {
-      $(id).innerHTML = Array.from({ length: 13 }, (_, i) => `<option value="${i}" ${i === current ? 'selected' : ''}>${i} / 12</option>`).join('');
-      $(id).onchange = e => { y.bonuses[k] = Number(e.target.value); save(label, `${y.bonuses[k]} van 12 maanden in ${y.year}`); };
-    });
+    // Vakantiegeld, ecocheques en premies: een kaart in de maand waarin ze betaald worden
+    const months = (id, current) => `<label><span>Gewerkte maanden</span><select id="${id}" class="fit">${Array.from({ length: 13 }, (_, i) => `<option value="${i}" ${i === current ? 'selected' : ''}>${i} / 12</option>`).join('')}</select></label>`;
+    const amount = (k, label) => `<label><span>${label} (€)</span>${input('bonus_' + k, fmt(y.bonuses[k]))}</label>`;
+    const cards = [
+      selectedMonth === 5 && ['Vakantiegeld', 'Dubbel vakantiegeld, 92% pro rata', GIFT, c.netHoliday, months('holidayPayMonths', c.hMonths), holidayRows],
+      selectedMonth === data.bonusMonths.ecocheques && ['Ecocheques', 'Zonder RSZ en belasting', LEAF, c.ecocheques, amount('ecocheques', 'Bedrag per jaar'), []],
+      selectedMonth === data.bonusMonths.premium && ['Jaarlijkse premie', 'Premie volgens de cao', GIFT, c.netPremium, amount('premium', 'Bruto') + amount('premiumCut', 'Sociale inhouding'), premiumRows.filter(([l]) => l !== 'Bruto' && l !== 'Sociale inhouding')],
+      selectedMonth === 11 && ['Eindejaarspremie', '13e maand, 100% pro rata', GIFT, c.netBonus13, months('bonus13Months', c.bMonths), bonus13Rows]
+    ].filter(Boolean);
+    $('bonusCards').innerHTML = cards.map(([name, note, path, net, fields, list]) => `<div class="card bonus"><span class="cat-icon">${payIcon(path)}</span><div class="bonus-name"><h2>${name}</h2><p class="note">${note}</p></div>
+      <div class="bonus-calc">${fields}${list.filter(r => r[2] !== 'total').map(([l, v]) => `<div><small>${l}</small><b class="${v < 0 ? 'neg' : ''}">${v < 0 ? '− ' : ''}${euro(Math.abs(v))}</b></div>`).join('')}</div><div class="bonus-net"><small>Geschat netto</small><b>${euro(net)}</b></div></div>`).join('');
+    [['ecocheques', 'Ecocheques'], ['premium', 'Bruto premie'], ['premiumCut', 'Sociale inhouding']].forEach(([k, label]) => { if ($('bonus_' + k)) bindCommitInput($('bonus_' + k), v => { y.bonuses[k] = v; save(label, `${euro(v)} in ${y.year}`); }); });
+    [['holidayPayMonths', 'holidayMonths', 'Vakantiegeld'], ['bonus13Months', 'bonus13Months', 'Eindejaarspremie']].forEach(([id, k, label]) => { if ($(id)) $(id).onchange = e => { y.bonuses[k] = Number(e.target.value); save(label, `${y.bonuses[k]} van 12 maanden in ${y.year}`); }; });
+
+    // Bovenaan: het nettoloon, het verschil met de vorige maand en waar het brutoloon naartoe gaat
+    const last = selectedMonth ? [y, selectedMonth - 1] : data.years[selectedYear - 1] ? [data.years[selectedYear - 1], 11] : null;
+    const diff = last && round2(c.net - monthSalary(last[0].months[last[1]], last[1], last[0]).net);
+    const parts = [['Nettoloon', c.salaryBeforeAllowances, 'var(--green)'], ['Vergoedingen', allowances, 'var(--net)'], ['Vakantiegeld', c.holidayPayNet, 'var(--holiday)'], ['Ecocheques', c.ecocheques, 'var(--paid)'], ['Jaarlijkse premie', c.premiumNet, 'var(--holiday)'], ['Eindejaarspremie', c.bonus13Net, 'var(--holiday)'], ['Belastingen', round2(c.withholding - c.otReduction + c.bbsz), 'var(--open)'], ['RSZ', c.rsz, 'var(--abroad)']].filter(x => x[1] > 0);
+    $('paySummary').innerHTML = `<div><h2>Netto salaris ${lower(selectedMonth)}</h2><div class="big">${euro(c.net)}</div><p class="note">${!last ? 'Eerste maand in Finora' : diff ? `<b class="${diff < 0 ? 'neg' : 'plus'}">${euro(Math.abs(diff))} ${diff < 0 ? 'minder' : 'meer'}</b> dan in ${lower(last[1])}` : `Evenveel als in ${lower(last[1])}`}</p></div>
+      <div><div class="pay-split" aria-hidden="true">${parts.map(([l, v, color]) => `<i style="flex:${v};--c:${color}" title="${l}"></i>`).join('')}</div><div class="pay-parts">${parts.map(([l, v, color]) => `<span><i style="--c:${color}"></i>${l}<b>${euro(v)}</b></span>`).join('')}</div></div>`;
   }
 
   /* ---------- Transacties ---------- */
@@ -1552,7 +1579,8 @@
   }
   function renderMonthStrip() {
     const strip = $('monthStrip');
-    strip.innerHTML = MONTHS_SHORT.map((m, i) => `<button type="button" data-month="${i}" class="${i === selectedMonth ? 'on' : ''}" aria-pressed="${i === selectedMonth}" aria-label="${MONTHS[i]}">${m}</button>`).join('');
+    const extra = document.querySelector('.navbtn.active').dataset.tab === 'payroll' ? bonusMonths() : []; // stip bij een maand met vakantiegeld of een premie
+    strip.innerHTML = MONTHS_SHORT.map((m, i) => `<button type="button" data-month="${i}" class="${i === selectedMonth ? 'on' : ''}${extra.includes(i) ? ' has' : ''}" aria-pressed="${i === selectedMonth}" aria-label="${MONTHS[i]}">${m}</button>`).join('');
     // Houd de gekozen maand in beeld op een smal scherm
     const on = strip.children[selectedMonth];
     strip.scrollLeft = on.offsetLeft - strip.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2;
@@ -1771,14 +1799,24 @@
     const view = e.target.dataset.ov;
     if (view) showView(view);
   };
-  // Eén regel tegelijk open; de aangeklikte regel blijft op dezelfde plaats staan
-  $('salaryRows').onclick = e => {
-    const line = e.target.closest('[data-pay-line]');
-    if (!line) return;
-    const top = line.getBoundingClientRect().top, name = line.dataset.payLine;
-    openPay = openPay === name ? '' : name;
-    keepFocus(() => { renderPayroll(); enhanceSelects(); });
-    $('page').scrollTop += $('salaryRows').querySelector(`[data-pay-line="${name}"]`).getBoundingClientRect().top - top;
+  // Open en dicht onthouden, zodat het zo blijft na een wijziging of in een andere maand
+  $('salaryRows').addEventListener('toggle', e => {
+    openLines[e.target.open ? 'add' : 'delete'](e.target.firstElementChild.dataset.payLine);
+    showPayAll();
+  }, true);
+  $('payAllBtn').onclick = () => {
+    const all = payLines(), open = !all.every(l => openLines.has(l.dataset.payLine));
+    all.forEach(l => { l.parentElement.open = open; openLines[open ? 'add' : 'delete'](l.dataset.payLine); });
+    showPayAll();
+  };
+  // Het veld ernaast mag niet eerst zelf bewaren: dan wordt de knop vervangen voor de klik er is
+  $('activityInputs').onmousedown = e => { if (e.target.closest('[data-step]')) e.preventDefault(); };
+  $('activityInputs').onclick = e => {
+    const btn = e.target.closest('[data-step]');
+    if (!btn) return;
+    const [k, by] = btn.dataset.step.split(':'), el = $('act_' + k), v = Math.max(0, round2((validInput(el.value) ? parseNum(el.value) : 0) + Number(by)));
+    el.value = el.defaultValue = fmt(v, 0);
+    saveActivity(k, v);
   };
   $('rateWarningBtn').onclick = () => { switchTab('settings'); document.querySelector('[data-subtab="limits"]').click(); };
   $('viewAllTransactionsBtn').onclick = () => {

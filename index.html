@@ -7,7 +7,7 @@
   <meta name="description" content="Persoonlijke loon- en budgetplanner voor bedienden (PC 200)">
   <link rel="icon" id="favicon" type="image/svg+xml" href="icons/favicon.svg?v=2">
   <script async src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js" integrity="sha384-dug+JxfBvklEQdJ4AYuBBAIScUz0bVN73xpy273gcAwHjb3qI0fXmuYNaNfdyYJG" crossorigin="anonymous"></script>
-  <link rel="stylesheet" href="css/styles.css?v=75">
+  <link rel="stylesheet" href="css/styles.css?v=78">
 </head>
 <body>
   <header class="topbar">
@@ -78,40 +78,18 @@
     <!-- ACTIVITEIT & LOON -->
     <section id="payrollPanel" class="tabpanel hidden">
       <div class="warning hidden" id="rateWarning"><span id="rateWarningText"></span><button type="button" class="btn plain" id="rateWarningBtn">Tarieven bekijken</button></div>
-      <div class="kpis" id="paySummary"></div>
+      <div class="card pay-hero" id="paySummary"></div>
+      <!-- Alleen in de maand waarin ze betaald worden -->
+      <div id="bonusCards"></div>
+      <div class="tiles" id="activityInputs"></div>
       <div class="pay-cols">
-        <div class="stack">
-          <div class="card">
-            <div class="head"><h2>Activiteit</h2><span class="pill" id="activityMonthPill"></span></div>
-            <div class="input-rows" id="activityInputs"></div>
-          </div>
-          <div class="card">
-            <div class="head"><div><h2>Looninvoer</h2><p class="note">Een waarde wordt bewaard als je het veld verlaat of op Enter drukt.</p></div></div>
-            <div class="input-rows" id="salaryInputs"></div>
-          </div>
+        <div class="card">
+          <div class="head"><div><h2>Loonberekening</h2><p class="note">Volgens PC 200. Klik op een regel voor de berekening</p></div><button type="button" class="btn soft" id="payAllBtn"></button></div>
+          <div id="salaryRows"></div>
         </div>
         <div class="card">
-          <div class="head"><div><h2>Loonberekening</h2><p class="note">Volgens PC 200</p></div></div>
-          <table class="pay-table"><tbody id="salaryRows"></tbody></table>
-        </div>
-        <div class="stack" id="bonusCards">
-          <div class="card" id="holidayCard">
-            <div class="head"><div><h2>Vakantiegeld</h2><p class="note">Dubbel vakantiegeld, 92% pro rata</p></div><select id="holidayPayMonths" class="fit" aria-label="Gewerkte maanden voor vakantiegeld"></select></div>
-            <table class="pay-table"><tbody id="holidayPayRows"></tbody></table>
-          </div>
-          <div class="card" id="ecoCard">
-            <div class="head"><div><h2>Ecocheques</h2><p class="note">Zonder RSZ en belasting</p></div></div>
-            <div class="input-rows" id="ecoInputs"></div>
-          </div>
-          <div class="card" id="premiumCard">
-            <div class="head"><div><h2>Jaarlijkse premie</h2><p class="note">Premie volgens de cao</p></div></div>
-            <div class="input-rows" id="premiumInputs"></div>
-            <table class="pay-table"><tbody id="premiumRows"></tbody></table>
-          </div>
-          <div class="card" id="bonus13Card">
-            <div class="head"><div><h2>Eindejaarspremie</h2><p class="note">13e maand, 100% pro rata</p></div><select id="bonus13Months" class="fit" aria-label="Gewerkte maanden voor eindejaarspremie"></select></div>
-            <table class="pay-table"><tbody id="bonus13Rows"></tbody></table>
-          </div>
+          <div class="head"><div><h2>Vaste gegevens</h2><p class="note" id="salaryInputsNote"></p></div></div>
+          <div class="input-rows flat" id="salaryInputs"></div>
         </div>
       </div>
     </section>
@@ -326,6 +304,6 @@
     </div>
   </div>
 
-  <script src="js/app.js?v=64"></script>
+  <script src="js/app.js?v=68"></script>
 </body>
 </html>

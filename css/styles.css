@@ -177,20 +177,6 @@ body.dark .select-trigger { background:var(--surface-2); }
 table { width:100%; border-collapse:collapse; }
 th, td { padding:7px 8px; text-align:left; border-top:1px solid var(--line); }
 th.num, td.num { text-align:right; }
-.input-rows + .pay-table { margin-top:12px; }
-.pay-table td:first-child { color:var(--muted); }
-.pay-table .group th { padding-top:20px; border-top:0; border-bottom:2px solid var(--line); }
-.pay-table .group:first-child th { padding-top:0; }
-/* Regel die uitklapt: de hele regel is de knop */
-.pay-table tr:has(.pay-toggle) { position:relative; }
-.pay-table tr:has(.pay-toggle):hover { background:var(--surface-2); }
-.pay-toggle { display:inline-flex; align-items:center; gap:10px; padding:0; border:0; background:none; color:inherit; font-weight:inherit; text-align:left; }
-.pay-toggle::before { content:""; position:absolute; inset:0; }
-/* Rustig zolang de regel dicht is, zodat de lijst leesbaar blijft */
-.pay-toggle::after { content:""; flex:none; width:7px; height:7px; opacity:.55; border:solid var(--green-text); border-width:0 2px 2px 0; transform:translateY(-2px) rotate(45deg); }
-tr:hover > td > .pay-toggle::after, .pay-toggle[aria-expanded="true"]::after { opacity:1; }
-.pay-toggle[aria-expanded="true"]::after { transform:translateY(2px) rotate(225deg); }
-.pay-table .steps td { padding:6px 0 8px; border-top:0; }
 .pay-steps { padding:10px 14px; border-radius:10px; background:var(--surface-2); font-size:14px; }
 .pay-steps h4 { margin-top:10px; color:var(--green-text); font-size:var(--t2); font-weight:600; }
 .pay-steps h4:first-child { margin-top:0; }
@@ -199,10 +185,6 @@ tr:hover > td > .pay-toggle::after, .pay-toggle[aria-expanded="true"]::after { o
 .pay-steps > div > :last-child { flex:none; color:var(--ink); }
 .pay-steps small { display:block; }
 .pay-steps .sum { color:var(--ink); font-weight:600; }
-.pay-table .min td:last-child { color:var(--open-text); }
-.pay-table .plus td:last-child { color:var(--paid-text); }
-.pay-table :is(.subtotal, .total) td { font-weight:600; color:var(--ink); background:var(--surface-2); }
-.pay-table .total td { color:var(--green-text); background:var(--green-soft); }
 .link { padding:0; border:0; background:none; color:var(--green-text); font-size:14px; font-weight:500; text-decoration:underline; text-underline-offset:3px; }
 
 /* ---------- Jaaroverzicht ---------- */
@@ -408,12 +390,71 @@ tr:hover > td > .pay-toggle::after, .pay-toggle[aria-expanded="true"]::after { o
 .day-abroad span { flex:1; }
 
 /* ---------- Activiteit & loon ---------- */
-.kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap:var(--gap); margin-bottom:var(--gap); }
-.kpi { display:flex; flex-direction:column; }
-.kpi span { font-size:var(--t2); color:var(--muted); }
-.kpi strong { font-size:var(--t5); line-height:1.3; }
-.kpi:first-child { background:var(--green); border-color:transparent; color:var(--on-green); }
-.kpi:first-child span { color:inherit; }
+/* Activiteit & loon */
+.plus { color:var(--paid-text); }
+.pay-steps > .plus { color:inherit; }
+.pay-steps > div:first-child { border-top:0; }
+.pay-hero { display:grid; gap:16px 28px; align-items:start; }
+.pay-hero .big { font-size:36px; }
+.pay-split { display:flex; gap:3px; height:28px; }
+.pay-split i { min-width:4px; border-radius:6px; background:var(--c); }
+.pay-parts { display:flex; flex-wrap:wrap; gap:8px 28px; margin-top:12px; font-size:var(--t2); color:var(--muted); }
+.pay-parts b { display:block; color:var(--ink); font-size:var(--t3); }
+.pay-parts i { display:inline-block; width:10px; height:10px; margin-right:7px; border-radius:3px; background:var(--c); }
+#payrollPanel > :is(.tiles, #bonusCards:not(:empty), .pay-cols) { margin-top:var(--gap); }
+.tiles { display:flex; flex-wrap:wrap; gap:var(--gap); }
+/* Laag gehouden: naam en opbrengst op één regel, daaronder het veld met de knoppen */
+.tile { flex:1 1 190px; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px 8px; align-items:center; padding:10px 12px; }
+.tile label { gap:8px; color:var(--ink); font-size:14px; white-space:nowrap; }
+.tile label svg { width:18px; height:18px; color:var(--green-text); }
+.tile > small { white-space:nowrap; }
+.tile > .plus { color:var(--paid-text); }
+.tile > .neg { color:var(--open-text); }
+.stepper { grid-column:1 / -1; display:flex; align-items:center; justify-content:space-between; gap:6px; }
+.stepper button { width:32px; height:30px; flex:none; padding:0; border:1px solid var(--input-border); border-radius:8px; background:none; font-size:17px; line-height:1; }
+.stepper button:hover { border-color:var(--green); background:var(--green-soft); }
+.stepper span { flex:1; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:6px; align-items:baseline; }
+.tiles .stepper .field { height:30px; padding:0 6px; border-color:transparent; background:none; font-size:var(--t4); font-weight:600; text-align:right; }
+.tiles .stepper .field:not(:read-only):hover { background:var(--green-soft); }
+.tiles .stepper .field:focus { border-color:var(--green); }
+.bonus { --c:var(--holiday); display:flex; flex-wrap:wrap; align-items:center; gap:12px 16px; border-color:color-mix(in srgb, var(--holiday) 40%, var(--line)); background:color-mix(in srgb, var(--holiday) 7%, var(--surface)); }
+.bonus + .bonus { margin-top:var(--gap); }
+.bonus-name { flex:0 1 230px; }
+.bonus-calc { flex:1 1 380px; display:flex; flex-wrap:wrap; align-items:flex-end; gap:8px 26px; }
+.bonus-calc :is(small, b) { display:block; }
+.bonus-calc b { font-weight:500; line-height:34px; }
+.bonus-calc label { font-weight:400; }
+.bonus-calc label > span:first-child { margin:0; }
+.bonus-calc :is(.field, .select-trigger) { height:34px; }
+.bonus-calc .field { width:110px; text-align:right; }
+.bonus-net { margin-left:auto; text-align:right; }
+.bonus-net b { display:block; color:var(--holiday); font-size:var(--t5); white-space:nowrap; }
+#monthStrip .has::after { content:""; display:inline-block; width:6px; height:6px; margin-left:6px; border-radius:50%; background:var(--holiday); vertical-align:2px; }
+#monthStrip .has.on::after { background:var(--on-green); }
+/* Vaste gegevens: gewone tekst tot je ze aanwijst of aanklikt */
+.input-rows.flat :is(.field, .combo, .select-trigger) { border-color:transparent; background:none; }
+.input-rows.flat :is(.field, .combo, .select-trigger):hover { background:var(--green-soft); }
+.input-rows.flat :is(.field:focus, .combo:focus-within, .select-trigger[aria-expanded="true"]) { border-color:var(--green); }
+.input-rows.flat label { grid-template-columns:minmax(0,1fr) 150px 14px; }
+/* Loonberekening: groepen met regels die openklappen */
+:is(.pay-group, .pay-line) > summary { list-style:none; cursor:pointer; }
+:is(.pay-group, .pay-line) > summary::-webkit-details-marker { display:none; }
+.pay-group { border-top:1px solid var(--line); }
+.pay-group > summary { display:flex; align-items:center; gap:10px; min-height:50px; font-weight:600; }
+.pay-group > summary::before { content:""; width:7px; height:7px; flex:none; border:solid var(--muted); border-width:0 2px 2px 0; transform:rotate(-45deg); transition:transform .15s; }
+.pay-group[open] > summary::before { transform:rotate(45deg); }
+.pay-group > summary > span { flex:1; line-height:1.35; }
+.pay-group > summary small { display:block; font-weight:400; }
+.pay-line { --row:36px; margin-left:17px; color:var(--muted); }
+.pay-line > :is(summary, div:not(.pay-steps)) { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:var(--row); border-top:1px solid var(--line); }
+.pay-line > summary:hover { color:var(--ink); }
+.pay-line > summary > span:first-child::after { content:""; display:inline-block; width:6px; height:6px; margin-left:10px; border:solid var(--green-text); border-width:0 2px 2px 0; opacity:.6; transform:translateY(-3px) rotate(45deg); }
+.pay-line[open] > summary > span:first-child::after { opacity:1; transform:rotate(225deg); }
+.pay-line .pay-steps { margin-bottom:10px; }
+.pay-line:is(.subtotal, .total) > :is(summary, div:not(.pay-steps)) { color:var(--ink); font-weight:600; }
+.pay-line.total { margin:8px 0 0; padding:0 14px; border-radius:10px; background:var(--green-soft); }
+.pay-line.total > summary { min-height:46px; border:0; color:var(--green-text); }
+.pay-line.total .pay-steps { margin:0; padding:0 0 10px; background:none; }
 .pay-cols { display:grid; gap:var(--gap); align-items:start; }
 
 /* ---------- Transacties ---------- */
@@ -570,9 +611,8 @@ footer { flex:none; display:flex; align-items:center; gap:8px 16px; min-height:c
 
 /* ---------- Breed scherm ---------- */
 @media (min-width:900px) {
-  .pay-cols { grid-template-columns:minmax(0,1fr) minmax(0,1.3fr); }
-  .pay-cols > :last-child { grid-column:1 / -1; flex-direction:row; }
-  .pay-cols > :last-child > * { flex:1; }
+  .pay-cols { grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); }
+  .pay-hero { grid-template-columns:minmax(220px,300px) minmax(0,1fr); }
   .tx-layout { grid-template-columns:minmax(0,1fr) 320px; }
   .tx-layout aside { order:0; }
   #expenseNamesList { flex-direction:column; }
@@ -599,11 +639,6 @@ footer { flex:none; display:flex; align-items:center; gap:8px 16px; min-height:c
   #yearRows .c-out { width:12%; }
   #yearRows .c-spent { width:22%; }
 }
-@media (min-width:1300px) {
-  .pay-cols { grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) minmax(0,1fr); }
-  .pay-cols > :last-child { grid-column:auto; flex-direction:column; }
-}
-
 /* ---------- Laag scherm (tablet liggend, kleine laptop) ---------- */
 /* Maand met zes weken: de dagen iets lager, met nog altijd vier regels */
 @media (min-width:1100px) and (max-height:1310px) {
@@ -618,7 +653,8 @@ footer { flex:none; display:flex; align-items:center; gap:8px 16px; min-height:c
   footer { min-height:calc(34px + var(--safe)); padding-block:4px calc(4px + var(--safe)); }
   .card { padding-block:14px; }
   .rate-card { padding:0; }
-  .kpi { padding-block:10px; }
+  .tile { padding-block:8px; }
+  .pay-line { --row:32px; }
   #ovTabs { --up:52px; }
   .share { padding:5px 0; }
   .facts { margin-top:12px; }
@@ -633,8 +669,7 @@ footer { flex:none; display:flex; align-items:center; gap:8px 16px; min-height:c
   .cal-grid:has(> :nth-child(36)) .day { min-height:calc(26px + 4 * 19px); padding-block:2px; }
   .cal-grid:has(> :nth-child(36)) .day > b { line-height:20px; }
   .cal-grid:has(> :nth-child(36)) .ev { padding-block:0; }
-  .pay-table td { padding-block:4px; }
-  .pay-table .group th { padding:12px 8px 4px; }
+  .pay-group > summary { min-height:44px; }
   .input-rows :is(label, .row) { min-height:40px; padding:2px 0; }
   .chip { min-height:34px; padding-block:4px; }
   #txList { --row:48px; }
@@ -651,13 +686,11 @@ footer { flex:none; display:flex; align-items:center; gap:8px 16px; min-height:c
   .day { min-height:calc(26px + 4 * 19px); padding-block:2px; }
   .day > b { line-height:20px; }
   .ev { padding-block:0; }
-  .pay-table td { padding-block:2px; }
-  .pay-table .group th { padding-top:8px; }
-  :is(.pay-table, #yearRows) { line-height:1.35; }
+  .pay-line { --row:29px; }
+  #yearRows { line-height:1.35; }
   #yearRows small { line-height:1.3; }
   main { padding-block:12px calc(8px + var(--safe)); }
   .cal-nav { margin-bottom:6px; }
-  .kpis { margin-bottom:8px; }
   .input-rows :is(label, .row) { min-height:35px; padding:1px 0; }
   .input-rows :is(.field, .combo, .select-trigger) { height:32px; }
   #expenseNamesList { max-height:calc(100dvh - 476px); }
@@ -731,8 +764,18 @@ footer { flex:none; display:flex; align-items:center; gap:8px 16px; min-height:c
 }
 @media (max-width:560px) {
   .card { padding:14px; }
-  .kpis { grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px; }
-  .kpi strong { font-size:19px; }
+  /* Een regel per activiteit: naam en opbrengst links, het veld rechts */
+  .tiles { flex-direction:column; gap:0; padding:4px 14px; border:1px solid var(--line); border-radius:14px; background:var(--surface); }
+  .tile { flex:none; grid-template-columns:minmax(0,1fr) 192px; gap:0 8px; min-height:52px; padding:4px 0; border:0; border-radius:0; box-shadow:none; background:none; }
+  .tile + .tile { border-top:1px solid var(--line); }
+  .tile label { grid-area:1 / 1 / 3 / 2; }
+  .tile:has(> small:not(:empty)) label { grid-row:1; align-self:end; }
+  .tile > small { grid-area:2 / 1; align-self:start; padding-left:26px; }
+  .stepper { grid-area:1 / 2 / 3 / 3; }
+  .stepper button { height:36px; width:36px; }
+  .stepper span { grid-template-columns:minmax(0,1fr) 40px; }
+  .stepper:not(:has(button)) span { grid-template-columns:minmax(0,1fr) auto; }
+  .bonus-net { margin-left:0; text-align:left; }
   .facts { grid-template-columns:repeat(2, minmax(0,1fr)); }
   .save-hero { gap:16px; }
   .donut-ring.lg { width:88px; height:88px; }
