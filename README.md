@@ -50,8 +50,10 @@ The payroll figures are estimates, not a payslip.
 
 ## File format
 
-Backups use a compact format (`"format": 2`): no ids, no default values, months stored as the difference with the previous month,
-and rates stored only where they differ from the official values. Older, larger backups still load.
+Backups use a compact format (`"format": 2`): no default values, months stored as the difference with the previous month,
+and rates stored only where they differ from the official values. Transactions and goals keep a fixed `id`, and a paid
+transaction stores its full payment date (`paidOn`) when it differs from the due date. Older backups still load.
+The first time older data is opened, a copy is kept in the browser under `finora_data_vorige`.
 
 ## Fonts
 

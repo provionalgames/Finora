@@ -7,7 +7,7 @@
   <meta name="description" content="Persoonlijke loon- en budgetplanner voor bedienden (PC 200)">
   <link rel="icon" id="favicon" type="image/svg+xml" href="icons/favicon.svg?v=2">
   <script async src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js" integrity="sha384-dug+JxfBvklEQdJ4AYuBBAIScUz0bVN73xpy273gcAwHjb3qI0fXmuYNaNfdyYJG" crossorigin="anonymous"></script>
-  <link rel="stylesheet" href="css/styles.css?v=60">
+  <link rel="stylesheet" href="css/styles.css?v=67">
 </head>
 <body>
   <header class="topbar">
@@ -22,13 +22,7 @@
       <button type="button" class="navbtn" data-tab="savings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg><span class="long">Spaardoelen</span><span class="short">Sparen</span></button>
       <button type="button" class="navbtn" data-tab="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h8M16 18h4"/><circle cx="16" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="14" cy="18" r="2"/></svg><span>Instellingen</span></button>
     </nav>
-    <div class="tools">
-      <div class="search" id="searchBox">
-        <input id="globalSearch" type="search" placeholder="Zoeken..." aria-label="Zoek in Finora" autocomplete="off">
-        <div id="searchResults" class="hidden"></div>
-      </div>
-      <button type="button" class="navbtn" id="themeToggle" aria-label="Thema wisselen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg><span class="long" id="themeToggleLabel">Donker</span></button>
-    </div>
+    <button type="button" class="navbtn" id="themeToggle" aria-label="Thema wisselen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg><span class="long" id="themeToggleLabel">Donker</span></button>
   </header>
 
   <!-- Alleen dit deel scrolt: de balk bovenaan blijft staan -->
@@ -48,7 +42,7 @@
         <div id="yearSummary" class="two"></div>
         <div class="cash">
           <div class="card">
-            <div class="head"><div><h2>Cashflow per maand</h2><p class="note">Nettoloon naast betaalde en open transacties</p></div></div>
+            <div class="head"><div><h2>Cashflow per maand</h2><p class="note">Nettoloon in de maand van uitbetaling, naast betaalde en open transacties</p></div></div>
             <div class="chart-box"><canvas id="yearChart" role="img" aria-label="Staafdiagram van nettoloon en transacties per maand"></canvas></div>
             <div class="key"><span><i style="background:var(--net)"></i>Nettoloon</span><span><i style="background:var(--paid)"></i>Betaald</span><span><i style="background:var(--open)"></i>Te betalen</span></div>
           </div>
@@ -61,7 +55,7 @@
 
       <div class="card hidden" data-view="months">
         <div class="head">
-          <div><h2>Maandoverzicht</h2><p class="note">Alle bedragen zijn netto. Klik op een maand voor de volledige loonberekening.</p></div>
+          <div><h2>Maandoverzicht</h2><p class="note">Alle bedragen zijn netto, per gewerkte maand. Het loon komt een maand later, dus het jaartotaal verschilt van de samenvatting. Klik op een maand voor de volledige loonberekening.</p></div>
           <div class="key"><span><i style="background:var(--paid)"></i>Betaald</span><span><i style="background:var(--open)"></i>Te betalen</span><span><i style="background:var(--net)"></i>Over</span></div>
         </div>
         <table id="yearRows"></table>
@@ -203,7 +197,7 @@
 
       <div id="subtab-expenseNames" class="subpanel card hidden">
         <h2>Categorieën en namen</h2>
-        <p class="note">Sleep een naam naar een andere categorie. Klik op een titel om de categorie te hernoemen.</p>
+        <p class="note">Sleep een naam naar een andere categorie. Klik op een titel om de categorie te hernoemen, of op het icoon om een ander te kiezen.</p>
         <div class="adders">
           <div class="adder"><input id="newExpenseNameInput" class="field" placeholder="Nieuwe transactienaam" aria-label="Nieuwe transactienaam"><select id="newNameCat" class="fit" aria-label="Categorie"></select><button type="button" class="btn soft" id="addExpenseNameBtn">Toevoegen</button></div>
           <div class="adder"><input id="newCatInput" class="field" placeholder="Nieuwe categorie" aria-label="Nieuwe categorie"><button type="button" class="btn soft" id="addCatBtn">Toevoegen</button></div>
@@ -240,6 +234,7 @@
           <div class="input-rows wide">
             <label><span>Betaaldag loon</span><select id="settingSalaryPayout"><option value="day">Vaste dag</option><option value="first">Eerste werkdag</option></select></label>
             <label id="salaryDayWrap"><span>Vaste dag (1–31)</span><input id="settingSalaryDay" class="field" inputmode="numeric"></label>
+            <label id="januaryPayWrap"><span id="januaryPayLabel">Loon ontvangen in januari (€)</span><input id="settingJanuaryPay" class="field" inputmode="decimal"></label>
             <label><span id="holidayCapLabel">Vakantieplafond (uren)</span><input id="settingHolidayCap" class="field" inputmode="decimal"></label>
           </div>
         </div>
@@ -293,15 +288,15 @@
         </div>
         <div class="fields tight">
           <label><span>Bedrag (€)</span><input class="field" id="expenseAmount" inputmode="decimal" required></label>
-          <label id="expenseScopeWrap"><span>Toepassen op</span><select id="expenseScope"></select></label>
+          <label><span>Betaaldag (1–31)</span><input class="field" id="expenseDueDay" inputmode="numeric"></label>
         </div>
-        <div class="fields tight" style="--min:110px">
+        <div class="fields tight">
           <label id="expenseMonthWrap"><span>Maand</span><select id="expenseMonth"></select></label>
-          <label><span>Vervaldag (1–31)</span><input class="field" id="expenseDueDay" inputmode="numeric"></label>
-          <label><span>Betaaldag (1–31)</span><input class="field" id="expensePaidDay" inputmode="numeric"></label>
+          <label id="expenseScopeWrap"><span id="expenseScopeLabel"></span><select id="expenseScope"></select></label>
         </div>
         <p class="note" id="expenseScopeNote" aria-live="polite"></p>
         <label class="check"><input id="expensePaid" type="checkbox">Markeer als betaald</label>
+        <label id="expensePaidOnWrap"><span>Betaald op</span><input class="field" id="expensePaidOn" type="date" max="9999-12-31"></label>
         <div class="buttons"><button type="button" class="btn plain" data-close>Annuleren</button><button class="btn primary">Opslaan</button></div>
       </form>
     </div>
@@ -321,7 +316,7 @@
   <div id="deleteYearModal" class="modalbg hidden">
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="deleteHeading">
       <h2 id="deleteHeading">Jaar verwijderen</h2>
-      <p class="note">Dit verwijdert alle maanden, loongegevens en transacties van <strong id="deleteYearTargetLabel"></strong>. Dit kan niet ongedaan worden gemaakt.</p>
+      <p class="note">Dit verwijdert alle maanden, loongegevens en transacties van <strong id="deleteYearTargetLabel"></strong>. Wat je voor je spaardoelen gestort hebt, blijft meetellen. Dit kan niet ongedaan worden gemaakt.</p>
       <div class="buttons"><button type="button" class="btn plain" data-close>Annuleren</button><button type="button" class="btn danger" id="deleteYearConfirm">Verwijderen</button></div>
     </div>
   </div>
@@ -344,6 +339,6 @@
     </div>
   </div>
 
-  <script src="js/app.js?v=48"></script>
+  <script src="js/app.js?v=55"></script>
 </body>
 </html>

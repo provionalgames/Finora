@@ -62,12 +62,16 @@
   function round2(n) { const v = Number(n) || 0; return Math.sign(v) * Math.round(Math.abs(v) * 100 + 1e-6) / 100; }
   const euroFormat = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' });
   const euro = n => euroFormat.format(Number(n) || 0);
-  function parseNum(v) {
-    let t = String(v).trim();
+  // Leest een getal zoals het getypt is ('€ 3.600,50', '3600 euro'). Leeg = 0, geen geldig getal = null
+  function readNum(v) {
+    let t = String(v).replace(/[€\s]/g, '').replace(/eur(o)?$/i, '');
     if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
     else if (/^-?[1-9]\d{0,2}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
-    return Number(t) || 0;
+    const n = Number(t);
+    return Number.isFinite(n) ? n : null;
   }
+  const parseNum = v => readNum(v) || 0;
+  const validInput = v => (readNum(v) ?? -1) >= 0;
   function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])); }
   // Getal voor in een invoerveld, met komma: 3000,00
   const fmt = (n, decimals = 2) => (Number(n) || 0).toLocaleString('nl-BE', { minimumFractionDigits: decimals, maximumFractionDigits: 2, useGrouping: false });
@@ -78,6 +82,17 @@
     return Math.min(Math.max(1, parseInt(day, 10) || 1), maxDay);
   }
   const formatDayMonth = (year, monthIndex, day) => `${String(clampDay(year, monthIndex, day)).padStart(2, '0')}/${String(monthIndex + 1).padStart(2, '0')}`;
+  // Volledige datum als tekst: 2026-12-28. Een betaling kan in een andere maand vallen dan de transactie
+  const isoDate = (year, monthIndex, day) => `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(clampDay(year, monthIndex, day)).padStart(2, '0')}`;
+  const todayIso = () => { const d = new Date(); return isoDate(d.getFullYear(), d.getMonth(), d.getDate()); };
+  function validDate(v) {
+    const [, y, m, d] = (/^(\d{4})-(\d{2})-(\d{2})$/.exec(v) || []).map(Number);
+    return m >= 1 && m <= 12 && v === isoDate(y, m - 1, d);
+  }
+  // Dag/maand, met het jaar erbij als dat niet het bekeken jaar is
+  const formatDate = (v, year) => { const [y, m, d] = v.split('-'); return `${d}/${m}${Number(y) === year ? '' : '/' + y}`; };
+  // Dag in de kalender van de eigen maand: de betaaldag, of de vervaldag als er in een andere maand betaald is
+  const calendarDay = (e, year, monthIndex) => clampDay(year, monthIndex, e.paid && e.paidOn?.startsWith(isoDate(year, monthIndex, 1).slice(0, 8)) ? e.paidOn.slice(8) : e.dueDay || 15);
   // Wettelijke feestdagen in België (Pasen volgens de Gregoriaanse computus)
   function holidays(year) {
     const a = year % 19, b = Math.floor(year / 100), c = year % 100;
@@ -107,7 +122,7 @@
     if (/winkel/.test(n)) return 'Winkelen';
     return 'Overig';
   }
-  const catOptions = sel => CATS.map(c => `<option value="${esc(c)}" ${c === sel ? 'selected' : ''}>${esc(c)}</option>`).join('');
+  const catOptions = sel => CATS.map(c => `<option value="${esc(c)}" data-icon="${iconOf(c)}" data-color="${catColor(c)}" ${c === sel ? 'selected' : ''}>${esc(c)}</option>`).join('');
   const findName = name => data.catalog.find(c => key(c.name) === key(name));
   const categoryOf = name => {
     const c = findName(name)?.category || guessCategory(name);
@@ -115,6 +130,35 @@
   };
   // Vaste kleur per categorie, overal in de app dezelfde
   const catColor = c => c === 'Sparen' ? '#2563eb' : c === 'Overig' ? '#94a3b8' : CAT_COLORS[CATS.indexOf(c) % CAT_COLORS.length];
+  // Iconen voor categorieën: [naam, tekening, woorden waaraan een categorie herkend wordt]
+  const CAT_ICONS = {
+    home: ['Huis', '<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1ZM9 21v-8h6v8"/>', /wonen|huis(?!dier)|huur|hypo/],
+    shield: ['Schild', '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6ZM9 12l2 2 4-4"/>', /verzeker/],
+    car: ['Auto', '<path d="M5 11l2-5a2 2 0 0 1 2-1h6a2 2 0 0 1 2 1l2 5M3 17v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4ZM5 17v2M19 17v2M7 14h.01M17 14h.01"/>', /auto|wagen|vervoer|brandstof/],
+    bolt: ['Energie', '<path d="M13 2L4 14h7l-1 8 9-12h-7Z"/>', /nuts|energie|elektr|water|gas/],
+    screen: ['Scherm', '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M10 8l4 2.5-4 2.5Z"/>', /abonn|stream|internet|media/],
+    heart: ['Gezondheid', '<path d="M12 20S3 15 3 8.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 9 1.5C21 15 12 20 12 20Z"/>', /gezond|dokter|medisch|zorgkas/],
+    bank: ['Overheid', '<path d="M3 9l9-6 9 6ZM5 9v9M10 9v9M14 9v9M19 9v9M3 21h18"/>', /belast|tax|overheid|bank/],
+    cart: ['Winkelkar', '<path d="M2 3h3l3 12h10l3-8H6"/><circle cx="9" cy="20" r="1"/><circle cx="17" cy="20" r="1"/>', /winkel|boodschap|shop/],
+    scissors: ['Schaar', '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.5 8L20 19M8.5 16L20 5"/>', /verzorg|kapper|beauty/],
+    target: ['Doel', '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>', /spar|beleg/],
+    food: ['Eten', '<path d="M6 3v7a2 2 0 0 0 4 0V3M8 3v18M17 21v-7h-3V8c0-3 1.5-5 3-5Z"/>', /eten|voeding|resto|horeca|lunch/],
+    plane: ['Reizen', '<path d="M21 3L3 10l7 4 4 7ZM10 14l4-4"/>', /reis|reizen|vakantie/],
+    gift: ['Cadeau', '<path d="M4 12v9h16v-9M2 7h20v5H2ZM12 7v14M12 7S7 7 7 4.5 11 2 12 7c1-5 5-5 5-2.5S12 7 12 7"/>', /cadeau|geschenk|gift/],
+    people: ['Gezin', '<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 4a4 4 0 0 1 0 8M19 15a7 7 0 0 1 3 6"/>', /gezin|kind|familie/],
+    book: ['Boek', '<path d="M12 6C9 4 6 4 3 5v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1ZM12 6v14"/>', /school|studie|opleiding|boek/],
+    music: ['Vrije tijd', '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>', /hobby|vrije tijd|ontspan|muziek|sport/],
+    paw: ['Huisdier', '<circle cx="5" cy="11" r="1.5"/><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="19" cy="11" r="1.5"/><path d="M12 11c-3 0-6 4-5 7 1 2 3 1 5 1s4 1 5-1c1-3-2-7-5-7Z"/>', /dier|hond|kat\b/],
+    tag: ['Label', '<path d="M3 3h9l9 9-9 9-9-9ZM7.5 7.5h.01"/>', /^$/]
+  };
+  const guessIcon = category => Object.keys(CAT_ICONS).find(k => CAT_ICONS[k][2].test(key(category))) || 'tag';
+  const iconOf = category => data.catIcons[category] || guessIcon(category);
+  const iconSvg = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${CAT_ICONS[k][1]}</svg>`;
+  // Bewaart alleen een keuze die afwijkt van het automatische icoon
+  function setIcon(category, icon) {
+    if (icon === guessIcon(category)) delete data.catIcons[category];
+    else data.catIcons[category] = icon;
+  }
   function setCategory(name, category) {
     const item = findName(name);
     if (item) item.category = category;
@@ -189,6 +233,7 @@
       expenses: Array.from({ length: 12 }, () => []),
       abroad: Array.from({ length: 12 }, () => []), // dagen buitenland, gemarkeerd in de kalender
       vacation: { cap: 152 },
+      januaryPay: null, // in januari ontvangen loon, alleen gebruikt als het vorige jaar niet in Finora staat
       bonuses: { holidayMonths: 12, bonus13Months: 12, ...BONUS_AMOUNTS },
       limits: makeLimits(null, null, y)
     };
@@ -228,14 +273,16 @@
         let id = String(e.id || '');
         while (!id || ids.has(id)) id = 'f' + Math.random().toString(36).slice(2, 10);
         ids.add(id);
-        return { id, name: String(e.name).trim(), amount: round2(num(e.amount)), freq: FREQ_LABELS[e.freq] ? e.freq : 'monthly', dueDay: day(e.dueDay, 15), paid: !!e.paid, paidDay: e.paid ? day(e.paidDay, day(e.dueDay, 15)) : null, every: !!e.every && e.freq !== 'onetime' };
+        // Vroeger werd alleen de dag bewaard (paidDay), nu de volledige datum (paidOn)
+        const dueDay = day(e.dueDay, 15), paidOn = !e.paid ? null : validDate(e.paidOn) ? e.paidOn : isoDate(year, i, day(e.paidDay, dueDay));
+        return { id, name: String(e.name).trim(), amount: round2(num(e.amount)), freq: FREQ_LABELS[e.freq] ? e.freq : 'monthly', dueDay, paid: !!e.paid, paidOn, every: !!e.every && e.freq !== 'onetime' };
       }));
       const abroad = blank.abroad.map((_, i) => {
         const last = new Date(year, i + 1, 0).getDate(), list = Array.isArray(y.abroad?.[i]) ? y.abroad[i] : [];
         return [...new Set(list.map(Number))].filter(n => Number.isInteger(n) && n >= 1 && n <= last).sort((a, b) => a - b);
       });
       abroad.forEach((list, i) => { if (list.length) months[i].activity.abroadDays = list.length; });
-      years[year] = { year, months, expenses, abroad, vacation: { cap: num(y.vacation?.cap, 152) }, bonuses: { ...blank.bonuses, ...obj(y.bonuses), ...Object.fromEntries(Object.entries(BONUS_AMOUNTS).map(([k, v]) => [k, num(y.bonuses?.[k], v)])) }, limits: makeLimits(y.limits, oldLimits, year) };
+      years[year] = { year, months, expenses, abroad, vacation: { cap: num(y.vacation?.cap, 152) }, januaryPay: num(y.januaryPay, null), bonuses: { ...blank.bonuses, ...obj(y.bonuses), ...Object.fromEntries(Object.entries(BONUS_AMOUNTS).map(([k, v]) => [k, num(y.bonuses?.[k], v)])) }, limits: makeLimits(y.limits, oldLimits, year) };
       // Vroeger stond de belastingvrije som in elke maand; de standaardwaarde volgt nu het jaar
       if (d.format !== 2 && obj(y.limits).vrij === undefined) months.forEach(m => { if (m.pay.taxFreeBase === 11550) m.pay.taxFreeBase = 0; });
     });
@@ -246,6 +293,7 @@
     d.catalog = [...names.values()];
     d.catalog.filter(c => c.category === OLD_SHOPPING).forEach(c => { c.category = guessCategory(c.name) === 'Verzorging' ? 'Verzorging' : 'Winkelen'; });
     if (Array.isArray(d.catList)) d.catList = [...new Set([...d.catList.filter(Boolean).flatMap(c => c === OLD_SHOPPING ? ['Winkelen', 'Verzorging'] : [c]), 'Overig'])];
+    d.catIcons = Object.fromEntries(Object.entries(obj(d.catIcons)).filter(([, icon]) => Object.hasOwn(CAT_ICONS, icon)));
     if (!d.goals && d.savingsGoal) d.goals = [{ id: 'g1', name: 'Spaardoel', tx: 'Sparen - Spaardoel', target: d.savingsGoal, start: 0 }];
     d.goals = (Array.isArray(d.goals) ? d.goals : []).filter(g => g && g.name && num(g.target) > 0).map((g, i) => ({ id: 'g' + i, ...g, tx: g.tx || 'Sparen - ' + g.name, target: num(g.target), start: num(g.start), monthly: num(g.monthly), skip: (Array.isArray(g.skip) ? g.skip : []).filter(Number.isInteger) }));
     delete d.limits; delete d.savingsGoal; delete d.budgets; delete d.categories; delete d.expenseNames;
@@ -420,6 +468,7 @@
     return true;
   }
   const warn = (title, detail) => showToast(title, detail, { type: 'warn' });
+  const warnNumber = typed => warn('Geen geldig getal', `"${typed}" is niet bewaard`);
   let modalOpener = null;
   const setInert = on => document.querySelectorAll('.topbar, .page-head, main, footer').forEach(el => { el.inert = on; });
   function openModal(id, focusId) {
@@ -455,7 +504,7 @@
     const height = menu.offsetHeight, below = vh - rect.bottom - 10;
     menu.style.top = `${below >= height || below >= rect.top - 10 ? Math.min(rect.bottom + 6, vh - height - 8) : Math.max(8, rect.top - height - 6)}px`;
   }
-  // options: [{ value, text, selected, disabled }]
+  // options: [{ value, text, selected, disabled, icon, color }]
   function showMenu(trigger, options, onPick, { anchor = trigger, focus = true } = {}) {
     closeMenu();
     const menu = document.createElement('div');
@@ -468,7 +517,8 @@
       btn.setAttribute('aria-selected', !!opt.selected);
       btn.className = opt.selected ? 'active' : '';
       btn.disabled = !!opt.disabled;
-      btn.textContent = opt.text;
+      if (opt.icon) btn.innerHTML = `<span class="with-icon"${opt.color ? ` style="--c:${opt.color}"` : ''}>${iconSvg(opt.icon)}${esc(opt.text)}</span>`;
+      else btn.textContent = opt.text;
       btn.onclick = () => {
         closeMenu(true);
         onPick(opt.value);
@@ -492,7 +542,7 @@
   const focusMenu = () => (openMenu.menu.querySelector('.active:not(:disabled)') || openMenu.menu.querySelector('button:not(:disabled)'))?.focus();
   function toggleMenu(select, trigger) {
     if (openMenu?.trigger === trigger) return closeMenu();
-    showMenu(trigger, [...select.options], value => {
+    showMenu(trigger, [...select.options].map(o => ({ value: o.value, text: o.text, selected: o.selected, disabled: o.disabled, ...o.dataset })), value => {
       select.value = value;
       select.dispatchEvent(new Event('change', { bubbles: true }));
     });
@@ -523,11 +573,13 @@
         trigger.onclick = e => { e.preventDefault(); toggleMenu(select, trigger); };
         wrap.append(select, trigger);
       }
-      const text = select.selectedOptions[0]?.textContent || '';
-      trigger.firstChild.textContent = text;
+      const option = select.selectedOptions[0], text = option?.textContent || '', label = trigger.firstChild, icon = option?.dataset.icon;
+      label.textContent = text;
+      label.classList.toggle('with-icon', !!icon);
+      if (icon) { label.style.setProperty('--c', option.dataset.color); label.insertAdjacentHTML('afterbegin', iconSvg(icon)); }
       trigger.disabled = select.disabled;
       trigger.setAttribute('aria-label', `${select.getAttribute('aria-label') || select.closest('label')?.querySelector('span').textContent || ''}: ${text}`);
-      if (select.classList.contains('fit')) trigger.style.minWidth = `calc(${Math.max(0, ...[...select.options].map(o => o.textContent.length))}ch + 48px)`;
+      if (select.classList.contains('fit')) trigger.style.minWidth = `calc(${Math.max(0, ...[...select.options].map(o => o.textContent.length))}ch + ${icon ? 76 : 48}px)`;
     });
   }
 
@@ -538,7 +590,7 @@
     const filter = ['day', 'week', 'month'].includes(data.upcomingFilter) ? data.upcomingFilter : 'month';
     const windowDays = filter === 'day' ? 0 : 7;
     const all = [];
-    // Maand: de gekozen maand. Dag en week: vanaf vandaag, ook over maand- en jaargrenzen
+    // Maand: de gekozen maand. Dag en week: tot en met die dag, ook over maand- en jaargrenzen, met alles wat te laat is
     (filter === 'month' ? [yr()] : Object.values(data.years)).forEach(yObj => {
       yObj.expenses.forEach((list, mIdx) => {
         if (filter === 'month' && mIdx !== selectedMonth) return;
@@ -546,7 +598,7 @@
           if (exp.paid) return;
           const dueDay = clampDay(yObj.year, mIdx, exp.dueDay || 15);
           const diff = Math.round((new Date(yObj.year, mIdx, dueDay) - today) / 864e5);
-          if (filter === 'month' || (diff >= 0 && diff <= windowDays)) all.push({ ...exp, dueDay, year: yObj.year, month: mIdx });
+          if (filter === 'month' || diff <= windowDays) all.push({ ...exp, dueDay, year: yObj.year, month: mIdx, late: diff < 0 });
         });
       });
     });
@@ -585,17 +637,22 @@
     let left = (Math.atan2(x, -y) / (2 * Math.PI) + 1) % 1 * shares.reduce((t, [, v]) => t + v, 0);
     return shares.findIndex(([, v]) => v > 0 && (left -= v) < 0);
   }
-  // Wat van het nettoloon van een jaar al betaald is: het loon komt een maand later, ecocheques en jaarlijkse premie in de maand zelf
-  function receivedNet(y) {
-    const now = new Date(), due = (year, m) => new Date(year, m, salaryDayOf(year, m)) <= now;
-    return round2(y.months.reduce((t, month, i) => {
-      const s = monthSalary(month, i, y), direct = s.ecocheques + s.premiumNet;
-      return t + (due(y.year, i) ? direct : 0) + (due(y.year + (i === 11 ? 1 : 0), (i + 1) % 12) ? s.net - direct : 0);
-    }, 0));
+  // Loon van een maand dat pas de maand erna betaald wordt: alles behalve ecocheques en jaarlijkse premie
+  function laterPay(y, i) {
+    const s = monthSalary(y.months[i], i, y);
+    return round2(s.net - s.ecocheques - s.premiumNet);
   }
+  // Het loon dat in januari komt, is dat van december van het vorige jaar. Staat dat jaar niet in Finora, dan het ingevulde bedrag (null = niet ingevuld)
+  const januaryPay = y => data.years[y.year - 1] ? laterPay(data.years[y.year - 1], 11) : y.januaryPay;
+  // Nettoloon per maand van uitbetaling
+  const paidIncome = y => y.months.map((m, i) => {
+    const s = monthSalary(m, i, y);
+    return round2((i ? laterPay(y, i - 1) : januaryPay(y) || 0) + s.ecocheques + s.premiumNet);
+  });
+  const receivedNet = y => round2(paidIncome(y).reduce((t, v, i) => t + (new Date(y.year, i, salaryDayOf(y.year, i)) <= new Date() ? v : 0), 0));
   function renderSummary() {
     const y = yr(), all = y.expenses.flat(), costs = all.filter(e => categoryOf(e.name) !== 'Sparen');
-    const totalNet = y.months.reduce((t, m, i) => t + monthSalary(m, i, y).net, 0);
+    const totalNet = round2(paidIncome(y).reduce((t, v) => t + v, 0)), missing = januaryPay(y) === null;
     const holidayUsed = y.months.reduce((t, m) => t + (Number(m.activity.holidayHours) || 0), 0);
     const spent = total(costs), saved = total(all) - spent, out = spent + saved, left = totalNet - out;
     const costsOpen = total(costs.filter(e => !e.paid)), savedOpen = total(all.filter(e => !e.paid)) - costsOpen, received = receivedNet(y);
@@ -611,17 +668,17 @@
     const fact = (label, value, sub) => `<div><span>${label}</span><strong>${value}</strong><small>${sub}</small></div>`;
     const where = [...cats, ['Sparen', saved]], outPct = v => v / (out || 1) * 100;
     shares = where;
-    const share = ([c, v]) => `<div class="share"><i style="background:${catColor(c)}"></i><span title="${esc(c)}">${esc(c)}</span><b>${euro(v)}</b><small>${Math.round(outPct(v))}%</small></div>`;
+    const share = ([c, v]) => `<div class="share" style="--c:${catColor(c)}"><span class="cat-icon">${iconSvg(iconOf(c))}</span><span title="${esc(c)}">${esc(c)}</span><b>${euro(v)}</b><small>${Math.round(outPct(v))}%</small></div>`;
     $('yearSummary').innerHTML = `
       <div class="card">
         <div class="head"><div><h2>Over in ${selectedYear}</h2><p class="note">Gemiddeld ${euro(left / 12)} per maand</p></div><div class="num"><p class="big ${left < 0 ? 'neg' : ''}">${euro(left)}</p><p class="note">${left < 0 ? 'meer uitgegeven dan je inkomen' : `${Math.round(pct(left))}% van je inkomen`}</p></div></div>
         <div class="flow">
-          ${step('Netto inkomen', euro(totalNet), totalNet, '--net', '', received, totalNet > 0 ? split(received, totalNet - received, 'ontvangen') : '')}
+          ${step('Netto inkomen', euro(totalNet), totalNet, '--net', '', received, (totalNet > 0 ? split(received, totalNet - received, 'ontvangen') : '') + (missing ? `${totalNet > 0 ? '. ' : ''}<button type="button" class="link" data-january-pay>Loon van januari invullen</button>` : ''))}
           ${steps}
           ${step('Over', euro(left), left, '--flow-left', left < 0 ? 'rest neg' : 'rest')}
         </div>
         <div class="facts">
-          ${fact('Gemiddeld netto', euro(totalNet / 12), 'per maand')}
+          ${fact('Gemiddeld netto', euro(totalNet / (missing ? 11 : 12)), 'per maand')}
           ${fact('Duurste maand', sums[peak] ? euro(sums[peak]) : '-', sums[peak] ? lower(peak) : 'nog geen uitgaven')}
           ${fact('Resterend verlof', `${fmt(Math.max(0, cap - holidayUsed), 0)} u`, `van ${fmt(cap, 0)} u`)}
         </div></div>
@@ -632,11 +689,12 @@
         </div></div>`;
   }
   function renderUpcoming() {
-    const byMonth = data.upcomingFilter === 'month', list = getUpcomingExpenses();
-    $('upcomingSub').textContent = byMonth ? `Nog te betalen in ${lower(selectedMonth)}` : data.upcomingFilter === 'day' ? 'Vandaag te betalen' : 'Te betalen in de komende 7 dagen';
-    $('upcomingList').innerHTML = list.map(u => `<li>
-        <span class="when">${formatDayMonth(u.year, u.month, u.dueDay)}</span>
-        <span class="name" title="${esc(u.name)}">${esc(u.name)}<small>${esc(FREQ_LABELS[u.freq])}</small></span>
+    const byMonth = data.upcomingFilter === 'month', list = getUpcomingExpenses(), late = list.filter(u => u.late).length;
+    $('upcomingSub').textContent = (byMonth ? `Nog te betalen in ${lower(selectedMonth)}` : data.upcomingFilter === 'day' ? 'Vandaag te betalen' : 'Te betalen binnen 7 dagen') + (late ? `, ${late} te laat` : '');
+    $('upcomingList').innerHTML = list.map(u => `<li style="--c:${catColor(categoryOf(u.name))}">
+        <span class="when ${u.late ? 'late' : ''}">${formatDayMonth(u.year, u.month, u.dueDay)}</span>
+        <span class="cat-icon" title="${esc(categoryOf(u.name))}">${iconSvg(iconOf(categoryOf(u.name)))}</span>
+        <span class="name" title="${esc(u.name)}">${esc(u.name)}<small>${u.late ? '<span class="neg">Te laat</span>' : esc(FREQ_LABELS[u.freq])}</small></span>
         <b class="num">${euro(u.amount)}</b>
         <button type="button" class="pay-btn" data-upcoming-pay="${u.year}:${u.month}:${esc(u.id)}" title="Markeer als betaald" aria-label="Betaald: ${esc(u.name)}"><i>${ICONS.check}</i>Betaald</button></li>`).join('')
       || `<li class="empty">${!byMonth ? 'Niets te betalen in deze periode.' : yr().expenses[selectedMonth].length ? 'Alles is betaald.' : 'Nog geen transacties deze maand.'}</li>`;
@@ -724,7 +782,7 @@
     chart = new Chart($('yearChart'), {
       type: 'bar',
       plugins: [hoverBand],
-      data: { labels: MONTHS_SHORT, datasets: [set('Nettoloon', y.months.map((m, i) => monthSalary(m, i, y).net), '--net', 'in'), set('Betaald', sums(true), '--paid', 'uit'), set('Te betalen', sums(false), '--open', 'uit')] },
+      data: { labels: MONTHS_SHORT, datasets: [set('Nettoloon', paidIncome(y), '--net', 'in'), set('Betaald', sums(true), '--paid', 'uit'), set('Te betalen', sums(false), '--open', 'uit')] },
       options: {
         responsive: true, maintainAspectRatio: false, animation: false,
         interaction: { mode: 'index', intersect: false },
@@ -746,13 +804,13 @@
     // Het loon van een maand wordt de maand erna betaald; in januari dus dat van december van het vorige jaar
     const payYear = m ? y : data.years[year - 1], payMonth = (m + 11) % 12;
     const earned = payYear && monthSalary(payYear.months[payMonth], payMonth, payYear), current = monthSalary(y.months[m], m, y);
-    const pay = earned ? euro(earned.net - earned.holidayPayNet - earned.bonus13Net - earned.ecocheques - earned.premiumNet) : '-';
+    const pay = earned ? euro(earned.net - earned.holidayPayNet - earned.bonus13Net - earned.ecocheques - earned.premiumNet) : y.januaryPay !== null ? euro(y.januaryPay) : '-';
     // Apart vermeld: vakantiegeld en eindejaarspremie komen samen met het loon, een maand later; ecocheques en jaarlijkse premie in de maand zelf
     const extras = [['Vakantiegeld', earned?.holidayPayNet], ['Eindejaarspremie', earned?.bonus13Net], ['Ecocheques', current.ecocheques], ['Jaarlijkse premie', current.premiumNet]].filter(([, v]) => v);
     const payDay = salaryDayOf(year, m), free = holidays(year);
     const today = now.getFullYear() === year && now.getMonth() === m ? now.getDate() : 0;
     const byDay = {};
-    y.expenses[m].forEach(e => (byDay[clampDay(year, m, (e.paid && e.paidDay) || e.dueDay || 15)] ||= []).push(e));
+    y.expenses[m].forEach(e => (byDay[calendarDay(e, year, m)] ||= []).push(e));
     if (!calDay || calDay > days) calDay = today || payDay;
     $('calMonth').textContent = `${MONTHS[m]} ${year}`;
     $('calTodayBtn').disabled = !!today || !data.years[now.getFullYear()];
@@ -780,7 +838,7 @@
     $('calDayInfo').innerHTML = `<div class="head"><h2>${calDay} ${lower(m)}</h2><button type="button" class="btn soft" data-cal-open>Transacties</button></div>
       <label class="day-abroad"><i></i><span>Buitenland</span><input type="checkbox" data-cal-abroad ${away ? 'checked' : ''}></label>
       ${hol ? `<p class="hol-name">${hol} (feestdag)</p>` : ''}
-      ${calDay === payDay ? `<div class="line"><span>Loon van ${lower(payMonth)}${payYear ? '' : `<small>${year - 1} staat niet in Finora</small>`}</span><b>${pay}</b></div>${extras.map(([l, v]) => `<div class="line"><span>${l}</span><b>${euro(v)}</b></div>`).join('')}` : ''}
+      ${calDay === payDay ? `<div class="line"><span>Loon van ${lower(payMonth)}${payYear || y.januaryPay !== null ? '' : `<small>${year - 1} staat niet in Finora</small>`}</span><b>${pay}</b></div>${extras.map(([l, v]) => `<div class="line"><span>${l}</span><b>${euro(v)}</b></div>`).join('')}` : ''}
       ${group('open', 'Te betalen', own.filter(e => !e.paid))}${group('done', 'Betaald', own.filter(e => e.paid))}
       ${!own.length && calDay !== payDay ? '<p class="note">Niets gepland op deze dag.</p>' : ''}
       ${manual ? `<p class="note">In Activiteit & loon staat ${fmt(abroadDays, 0)} ingevuld bij Dagen buitenland. Een dag markeren vervangt dat aantal.</p>` : ''}`;
@@ -818,7 +876,8 @@
   function bindCommitInput(el, onCommit) {
     const commit = () => {
       if (el.value === el.defaultValue) return;
-      const num = Math.max(0, parseNum(el.value));
+      if (!validInput(el.value)) { warnNumber(el.value); el.value = el.defaultValue; return; }
+      const num = parseNum(el.value);
       el.value = el.defaultValue = fmt(num);
       setTimeout(() => {
         const focusId = document.activeElement?.id;
@@ -985,13 +1044,14 @@
 
     const row = e => `<li class="tx ${e.paid ? 'paid' : ''}">
         <button type="button" class="tick" data-toggle-paid="${esc(e.id)}" aria-pressed="${!!e.paid}" title="${e.paid ? 'Markeer als onbetaald' : 'Markeer als betaald'}" aria-label="Betaald: ${esc(e.name)}">${e.paid ? ICONS.check : ''}</button>
-        <div class="tx-name"><b>${esc(e.name)}</b><small>${FREQ_LABELS[e.freq]}, <span class="nowrap">${e.paid ? 'betaald' : 'vervalt'} ${formatDayMonth(selectedYear, selectedMonth, (e.paid && e.paidDay) || e.dueDay)}</span></small></div>
+        <div class="tx-name"><b>${esc(e.name)}</b><small>${FREQ_LABELS[e.freq]}, <span class="nowrap">${e.paid ? `betaald ${formatDate(e.paidOn, selectedYear)}` : `te betalen op ${formatDayMonth(selectedYear, selectedMonth, e.dueDay)}`}</span></small></div>
         <span class="num">${euro(e.amount)}</span>${iconBtn('edit-exp', e.id, 'Bewerken', 'edit')}${iconBtn('del-exp', e.id, 'Verwijderen', 'trash', 'del')}</li>`;
     $('txList').innerHTML = CATS.map(c => {
       const own = shown.filter(e => categoryOf(e.name) === c);
       if (!own.length) return '';
       const all = total(own), done = total(own.filter(e => e.paid));
       return `<section class="tx-group" style="--c:${catColor(c)}"><header>
+          <span class="cat-icon">${iconSvg(iconOf(c))}</span>
           <div><h3>${esc(c)}</h3><small>${sum ? Math.round(all / sum * 100) : 0}% van de maand</small></div>
           <div class="num"><b>${euro(all)}</b><small>${done < all ? `${euro(all - done)} open` : 'Alles betaald'}</small></div>
           <div class="progress"><div style="width:${all ? done / all * 100 : 0}%;background:var(--paid)"></div></div></header>
@@ -1014,20 +1074,24 @@
     $('expenseFreq').value = exp?.freq || 'monthly';
     $('expenseMonth').value = selectedMonth;
     $('expenseDueDay').value = exp?.dueDay || 15;
-    $('expensePaidDay').value = exp?.paidDay || '';
+    $('expensePaidOn').value = exp?.paidOn || '';
     $('expensePaid').checked = !!exp?.paid;
     $('expenseCat').innerHTML = catOptions(categoryOf(exp?.name));
     fillScope();
     openModal('expenseModal', exp ? 'expenseAmount' : 'expenseName');
   }
   const editedExpense = () => yr().expenses[selectedMonth].find(x => x.id === $('editId').value);
-  // Keuze waar de transactie geldt. Een bestaande transactie past standaard alleen zichzelf aan
+  // De frequentie bepaalt hoe vaak een transactie terugkomt, deze keuze tot wanneer.
+  // Een bestaande transactie past standaard alleen zichzelf aan
   function fillScope() {
     const freq = $('expenseFreq').value, old = editedExpense(), yearly = freq === 'annually';
-    const options = [...(yearly ? [] : [['once', old ? 'Alleen deze' : 'Eén keer']]), ['year', yearly ? `Alleen in ${selectedYear}` : `Rest van ${selectedYear}`], ['always', 'Elk jaar']];
+    const options = old ? [['once', 'Alleen deze'], ['always', 'Ook alle volgende'], ['year', yearly ? `Niet meer na ${selectedYear}` : `Ook de rest van ${selectedYear}`]]
+      : [['always', 'Geen einde'], ['year', `Eind ${selectedYear}`]];
+    $('expenseScopeLabel').textContent = old ? 'Aanpassen' : 'Herhalen tot';
     $('expenseScope').innerHTML = options.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
-    $('expenseScope').value = old?.freq !== freq ? 'year' : !yearly ? 'once' : old.every ? 'always' : 'year';
-    $('expenseScopeWrap').classList.toggle('hidden', !STEPS[freq]);
+    $('expenseScope').value = old?.freq === freq ? 'once' : 'always';
+    // Een nieuwe jaarlijkse transactie die dit jaar stopt, is gewoon eenmalig
+    $('expenseScopeWrap').classList.toggle('hidden', !STEPS[freq] || (yearly && !old));
     $('expenseMonthWrap').classList.toggle('hidden', !(STEPS[freq] > 1));
     enhanceSelects();
     showScope();
@@ -1039,7 +1103,7 @@
     const entry = {
       name: $('expenseName').value.trim(), amount: Math.max(0, round2(parseNum($('expenseAmount').value))), freq,
       dueDay: Math.min(31, Math.max(1, parseInt($('expenseDueDay').value, 10) || 15)), paid,
-      paidDay: paid ? clampDay(selectedYear, month, $('expensePaidDay').value || new Date().getDate()) : null,
+      paidOn: !paid ? null : validDate($('expensePaidOn').value) ? $('expensePaidOn').value : todayIso(),
       every: scope === 'always' || (scope === 'once' && !!STEPS[freq] && !!old?.every)
     };
     return { old, entry, month, scope };
@@ -1048,7 +1112,7 @@
   const monthsOf = (freq, month) => STEPS[freq] ? MONTHS.map((_, i) => i).filter(i => (i - month) % STEPS[freq] === 0) : [];
   // Wat er in andere maanden en jaren verandert. Betaalde transacties blijven altijd zoals ze zijn
   function repeatPlan({ old, entry, month, scope }) {
-    const plan = { add: [], change: [], remove: [], mark: [], paid: 0 };
+    const plan = { add: [], change: [], remove: [], mark: [], kept: [], paid: 0 };
     if (scope === 'once') return plan;
     const { name, amount, freq, dueDay, every } = entry, values = { name, amount, freq, dueDay, every };
     const names = [name, old?.name].map(key).filter(Boolean), same = x => x !== old && names.includes(key(x.name));
@@ -1058,15 +1122,17 @@
         const found = lists[i].filter(same), open = found.find(x => !x.paid);
         if (open) plan.change.push([open, values]);
         else if (found.length) { plan.paid++; plan.mark.push([found[0], { every }]); }
-        else plan.add.push([lists[i], { ...values, paid: false, paidDay: null }]);
+        else plan.add.push([lists[i], { ...values, paid: false, paidOn: null }]);
       });
-      // Wat nog op het oude ritme openstaat, vervalt
+      // Wat nog op het oude ritme openstaat, gaat weg
       former.filter(i => !targets.includes(i)).forEach(i => lists[i].filter(x => same(x) && !x.paid && x.freq === old.freq).forEach(x => plan.remove.push([lists[i], x])));
     };
     apply(yr().expenses, now.filter(i => i > month), before.filter(i => i > selectedMonth));
     allYears().filter(y => y > selectedYear).forEach(y => {
       const lists = data.years[y].expenses;
-      if (every) apply(lists, now, before);
+      // Een nieuwe transactie die later al in andere maanden terugkomt, zou daar dubbel staan
+      if (every && !old && lists.some((l, i) => !now.includes(i) && l.some(x => same(x) && x.freq === freq))) plan.kept.push(y);
+      else if (every) apply(lists, now, before);
       else new Set([...now, ...before]).forEach(i => lists[i].filter(x => same(x) && x.every).forEach(x => plan.mark.push([x, { every }])));
     });
     return plan;
@@ -1074,27 +1140,28 @@
   const listText = new Intl.ListFormat('nl-BE');
   function showScope() {
     const form = readExpense(), { old, entry, month, scope } = form, repeats = !!STEPS[entry.freq];
-    $('expenseScopeNote').classList.toggle('hidden', !repeats);
-    if (!repeats) return;
+    $('expensePaidOnWrap').classList.toggle('hidden', !entry.paid);
     const plan = repeatPlan(form), all = monthsOf(entry.freq, month), rest = all.filter(i => i >= month);
     const count = (n, single, plural) => n ? `${n} ${n === 1 ? single : plural}` : '';
     const names = list => list.length === 1 ? `op ${clampDay(selectedYear, list[0], entry.dueDay)} ${lower(list[0])}` : entry.freq === 'monthly' ? `van ${lower(list[0])} tot en met december` : `in ${listText.format(list.map(lower))}`;
     const text = [scope === 'once' ? (old && month !== selectedMonth ? `Alleen deze transactie verhuist, naar ${lower(month)} ${selectedYear}.` : `Alleen in ${lower(month)} ${selectedYear}.`)
-      : scope === 'year' || rest.length < all.length ? `In ${selectedYear} ${names(rest)}.` : ''];
-    if (scope === 'always') text.push(entry.freq === 'monthly' ? `${rest.length < all.length ? 'Daarna elke' : 'Elke'} maand, elk jaar.` : `${rest.length < all.length ? 'Daarna elk' : 'Elk'} jaar ${names(all)}.`);
-    if (entry.name) text.push(...[count(plan.change.length, 'bestaande transactie wordt aangepast', 'bestaande transacties worden aangepast'), count(plan.remove.length, 'open transactie op het oude ritme vervalt', 'open transacties op het oude ritme vervallen'), count(plan.paid, 'betaalde transactie blijft ongewijzigd', 'betaalde transacties blijven ongewijzigd')].filter(Boolean).map(t => t + '.'));
+      : scope === 'year' ? `In ${selectedYear} ${names(rest)}.`
+      : entry.freq === 'monthly' ? `Elke maand, vanaf ${lower(month)} ${selectedYear}.` : `Elk jaar ${names(all)}, vanaf ${all.length > 1 ? `${lower(month)} ` : ''}${selectedYear}.`];
+    if (!repeats && STEPS[old?.freq]) text.push('Andere maanden blijven staan.');
+    if (plan.kept.length) text.push(`In ${listText.format(plan.kept.map(String))} staat ze al in andere maanden, dat blijft zo.`);
+    if (entry.name) text.push(...[count(plan.change.length, 'bestaande transactie wordt aangepast', 'bestaande transacties worden aangepast'), count(plan.remove.length, 'open transactie op het oude ritme wordt verwijderd', 'open transacties op het oude ritme worden verwijderd'), count(plan.paid, 'betaalde transactie blijft ongewijzigd', 'betaalde transacties blijven ongewijzigd')].filter(Boolean).map(t => t + '.'));
     if (scope === 'year' && plan.mark.some(([x]) => x.every)) text.push('Wat al in latere jaren staat, blijft staan.');
     $('expenseScopeNote').textContent = text.filter(Boolean).join(' ');
   }
   // Voegt een bekende naam toe met het vorige bedrag. Zonder bedrag, of als ze terugkeert, opent het formulier
   function addSuggestion(name) {
     const prev = findPreviousPayment(name);
-    const entry = { id: '', name, amount: Number(prev?.amount) || 0, freq: prev?.freq || 'monthly', dueDay: prev?.dueDay || 15, paid: false, paidDay: null, every: false };
+    const entry = { id: '', name, amount: Number(prev?.amount) || 0, freq: prev?.freq || 'monthly', dueDay: prev?.dueDay || 15, paid: false, paidOn: null, every: false };
     if (!entry.amount || STEPS[entry.freq]) return openExpenseModal(entry);
     yr().expenses[selectedMonth].push({ ...entry, id: newId() });
     save(name, `${euro(entry.amount)} toegevoegd in ${lower(selectedMonth)}`);
   }
-  const newId = () => 'e' + Date.now() + Math.random().toString(36).slice(2, 10);
+  const newId = () => 'e' + Math.random().toString(36).slice(2, 10); // wordt mee bewaard, dus kort
 
   /* ---------- Spaardoelen ---------- */
   const goalDate = d => `${lower(Number(d.slice(5)) - 1)} ${d.slice(0, 4)}`;
@@ -1126,7 +1193,7 @@
     plan.forEach(({ at, amount }) => {
       const list = data.years[Math.floor(at / 12)]?.expenses[at % 12];
       if (!list) return;
-      const item = { id: newId(), name: g.tx, amount, freq: 'monthly', dueDay: at === today ? now.getDate() : 1, paid: false, paidDay: null, every: false };
+      const item = { id: newId(), name: g.tx, amount, freq: 'monthly', dueDay: at === today ? now.getDate() : 1, paid: false, paidOn: null, every: false };
       list.push(item);
       undo.push(() => { const i = list.indexOf(item); if (i >= 0) list.splice(i, 1); });
     });
@@ -1185,7 +1252,7 @@
   }
   function renderSavings() {
     const y = yr(), sum = list => list.reduce((t, v) => t + v, 0);
-    const avg = sum(y.months.map((m, i) => monthSalary(m, i, y).net - total(y.expenses[i]))) / 12;
+    const avg = (sum(paidIncome(y)) - total(y.expenses.flat())) / 12;
     // Vrije ruimte zonder de stortingen zelf, om te zien of een doel haalbaar is
     const goalKeys = data.goals.map(g => key(g.tx)), room = avg + total(y.expenses.flat().filter(e => goalKeys.includes(key(e.name)))) / 12;
     const goals = data.goals.map(g => {
@@ -1328,24 +1395,32 @@
     $('settingDependents').value = data.law.dependents;
     $('settingHolidayCap').value = fmt(yr().vacation.cap, 0);
     $('holidayCapLabel').textContent = `Vakantieplafond ${selectedYear} (uren)`;
+    $('januaryPayWrap').classList.toggle('hidden', !!data.years[selectedYear - 1]);
+    $('januaryPayLabel').textContent = `Loon ontvangen in januari ${selectedYear} (€)`;
+    $('settingJanuaryPay').value = yr().januaryPay === null ? '' : fmt(yr().januaryPay);
+    $('settingJanuaryPay').placeholder = `Loon van december ${selectedYear - 1}`;
     $('duplicateYearBtn').textContent = `Dupliceer ${selectedYear}`;
     [['settingEcoMonth', 'ecocheques'], ['settingPremiumMonth', 'premium']].forEach(([id, k]) => { $(id).innerHTML = MONTHS.map((n, i) => `<option value="${i}" ${i === data.bonusMonths[k] ? 'selected' : ''}>${n}</option>`).join(''); });
     $('newNameCat').innerHTML = catOptions($('newNameCat').value || 'Overig');
     $('settingsExpenseNamesList').innerHTML = CATS.map((cat, n) => {
       const items = data.catalog.map((c, idx) => ({ ...c, idx })).filter(c => categoryOf(c.name) === cat).sort((a, b) => a.name.localeCompare(b.name));
       return `<section class="cat-card" data-drop-cat="${n}" style="--c:${catColor(cat)}">
-        <header><input class="cat-title" data-cat-name="${n}" value="${esc(cat)}" aria-label="Naam categorie" ${cat === 'Overig' || cat === 'Sparen' ? 'readonly' : ''}><small>${items.length}</small></header>
+        <header><button type="button" class="cat-icon" data-cat-icon="${n}" title="Icoon kiezen" aria-label="Icoon kiezen voor ${esc(cat)}" aria-haspopup="listbox" aria-expanded="false">${iconSvg(iconOf(cat))}</button><input class="cat-title" data-cat-name="${n}" value="${esc(cat)}" aria-label="Naam categorie" ${cat === 'Overig' || cat === 'Sparen' ? 'readonly' : ''}><small>${items.length}</small></header>
         <ul>${items.map(c => `<li draggable="true" data-drag-idx="${c.idx}"><span class="grip" aria-hidden="true">⠿</span><span class="name">${esc(c.name)}</span>${iconBtn('rename-idx', c.idx, 'Hernoemen', 'edit')}${iconBtn('remove-name-idx', c.idx, 'Verwijderen', 'trash', 'del')}</li>`).join('')}</ul></section>`;
     }).join('');
     renderLimits();
   }
   function applyTheme() {
     document.body.classList.toggle('dark', data.theme === 'dark');
-    const [r, g, b] = [1, 3, 5].map(i => parseInt(data.accent.slice(i, i + 2), 16));
-    document.documentElement.style.setProperty('--green', data.accent);
+    const accent = [1, 3, 5].map(i => parseInt(data.accent.slice(i, i + 2), 16));
     // Donkere tekst op een lichte accentkleur, anders wit
-    const onAccent = r * 0.299 + g * 0.587 + b * 0.114 > 160 ? '#10211f' : '#fff';
-    document.documentElement.style.setProperty('--on-green', onAccent);
+    const textOn = ([r, g, b]) => r * 0.299 + g * 0.587 + b * 0.114 > 160 ? '#10211f' : '#fff', onAccent = textOn(accent);
+    // In het donkere thema wordt een te donkere accentkleur lichter, tot ze genoeg opvalt (contrast 3) tegen de achtergrond
+    const light = c => c.map(v => v / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((t, v, i) => t + v * [.2126, .7152, .0722][i], 0);
+    let shown = accent;
+    if (data.theme === 'dark') for (let mix = 0; mix < 1 && (light(shown) + .05) / (light([35, 39, 50]) + .05) < 3; mix += .02) shown = accent.map(v => Math.round(v + (255 - v) * mix));
+    document.documentElement.style.setProperty('--green', `rgb(${shown.join()})`);
+    document.documentElement.style.setProperty('--on-green', textOn(shown));
     // Tabicoon: het logo op een vlak in de accentkleur (zelfde vorm als icons/favicon.svg)
     const shape = [...document.querySelectorAll('.logo path')].map(p => p.getAttribute('d')).join('');
     $('favicon').href = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path fill="${data.accent}" d="M0 0H64V64H0Z"/><path fill="${onAccent}" transform="translate(6.16 7.68) scale(.76)" d="${shape}"/></svg>`);
@@ -1405,7 +1480,8 @@
 
   /* ---------- Bestand laden en opslaan ---------- */
   let fileHandle = null, savedAt = '', lastStored = null, storageOk = true, busy = false, loadArmed = 0;
-  // Compact bestandsformaat (format 2): geen id's, geen standaardwaarden, maanden als verschil met de vorige maand, tarieven als verschil met de officiële bedragen.
+  let syncing = false; // een wijziging uit een ander tabblad overnemen zonder ze terug te schrijven
+  // Compact bestandsformaat (format 2): geen standaardwaarden, maanden als verschil met de vorige maand, tarieven als verschil met de officiële bedragen.
   // Oudere bestanden blijven laden; ontbrekende waarden vult sanitize() aan.
   const ZERO_MONTH = { pay: { gross: 0, phoneEnabled: true, phone: 0, carVaaEnabled: true, carVaa: 0, taxFreeBase: 0 }, activity: { otType: 'gross', otHours: 0, abroadDays: 0, officeDays: 0, holidayHours: 0, km: 0 }, settings: { kmComp: 0, abroadDay: 0, homeOfficeMonth: 0 } };
   const MONTH_PARTS = Object.keys(ZERO_MONTH);
@@ -1445,17 +1521,18 @@
   }
   function packYear(y) {
     const out = { months: packMonths(y.months) };
-    const expenses = y.expenses.map(list => list.map(e => {
-      const o = { name: e.name, amount: e.amount };
+    const expenses = y.expenses.map((list, i) => list.map(e => {
+      const o = { id: e.id, name: e.name, amount: e.amount };
       if (e.freq !== 'monthly') o.freq = e.freq;
       if (e.dueDay !== 15) o.dueDay = e.dueDay;
       if (e.every) o.every = true;
-      if (e.paid) { o.paid = true; if (e.paidDay !== e.dueDay) o.paidDay = e.paidDay; }
+      if (e.paid) { o.paid = true; if (e.paidOn !== isoDate(y.year, i, e.dueDay)) o.paidOn = e.paidOn; }
       return o;
     }));
     if (expenses.some(l => l.length)) out.expenses = expenses;
     if (y.abroad.some(l => l.length)) out.abroad = y.abroad;
     if (y.vacation.cap !== 152) out.vacation = { cap: y.vacation.cap };
+    if (y.januaryPay !== null) out.januaryPay = y.januaryPay;
     if (y.bonuses.holidayMonths !== 12 || y.bonuses.bonus13Months !== 12 || Object.keys(BONUS_AMOUNTS).some(k => y.bonuses[k] !== BONUS_AMOUNTS[k])) out.bonuses = y.bonuses;
     const limits = packLimits(y.limits, y.year);
     if (Object.keys(limits).length) out.limits = limits;
@@ -1465,8 +1542,9 @@
     const years = {};
     Object.entries(d.years).forEach(([k, y]) => { years[k] = packYear(y); });
     const out = { format: 2, theme: d.theme, accent: d.accent, salaryDay: d.salaryDay, salaryPayout: d.salaryPayout, upcomingFilter: d.upcomingFilter, law: d.law, bonusMonths: d.bonusMonths, catalog: d.catalog, catList: d.catList, years };
+    if (Object.keys(d.catIcons).length) out.catIcons = d.catIcons;
     if (d.goals.length) out.goals = d.goals.map(g => {
-      const o = { name: g.name, target: g.target };
+      const o = { id: g.id, name: g.name, target: g.target };
       if (g.start) o.start = g.start;
       if (g.date) o.date = g.date;
       if (g.monthly) o.monthly = g.monthly;
@@ -1482,6 +1560,7 @@
   // Bewaart de gegevens automatisch in deze browser, na elke wijziging
   function persist() {
     const el = $('fileStatus'), json = serialize();
+    if (syncing) lastStored = json;
     if (json !== lastStored) {
       try { localStorage.setItem(STORE_KEY, json); lastStored = json; savedAt = clock(); storageOk = true; }
       catch { storageOk = false; }
@@ -1501,6 +1580,7 @@
       selectedYear = years.includes(now) ? now : Math.max(...years);
       setGoalForm(null);
       renderAll();
+      $('toastStack').querySelectorAll('button').forEach(b => b.remove()); // ongedaan maken werkt alleen op de vorige gegevens
     } catch (err) { data = previous; renderAll(); throw err; }
   }
   async function readFile(file, handle) {
@@ -1563,39 +1643,6 @@
     } finally { busy = false; }
   }
 
-  /* ---------- Zoeken ---------- */
-  function searchIndex() {
-    const out = [];
-    const add = (label, info, go) => out.push({ label, info, go });
-    [['Jaaroverzicht','overview'],['Activiteit & loon','payroll'],['Transacties','expenses'],['Spaardoelen','savings'],['Instellingen','settings']].forEach(([l, t]) => add(l, 'Pagina', { tab: t }));
-    [['Overuren, kilometers, thuiswerk, buitenland, verlof','payroll'],['Bruto loon, telefoon, wagen VAA','payroll'],['Vakantiegeld, ecocheques, jaarlijkse premie, eindejaarspremie','payroll']].forEach(([l, t]) => add(l, 'Loon', { tab: t }));
-    [['Thema, accentkleur, komende transacties','defaults'],['Categorieën en namen','expenseNames'],['Betaaldag, burgerlijke staat, kinderen ten laste, vakantieplafond, maand ecocheques en premie','belgianLaw'],['Tarieven, schijven, belastingvrije som, loonindex PC 200, bijzondere bijdrage','limits'],['Jaren toevoegen, dupliceren, verwijderen','years'],['Back-up, laden, opslaan','data']].forEach(([l, sub]) => add(l, 'Instelling', { tab: 'settings', sub }));
-    CATS.forEach(c => add(c, 'Categorie', { tab: 'expenses' }));
-    data.goals.forEach(g => add(g.name, 'Spaardoel', { tab: 'savings' }));
-    Object.values(data.years).sort((a, b) => b.year - a.year).forEach(y => y.expenses.forEach((list, m) => list.forEach(e =>
-      add(e.name, `${MONTHS[m]} ${y.year} · ${euro(e.amount)} · ${e.paid ? 'betaald' : 'open'} · ${categoryOf(e.name)}`, { tab: 'expenses', year: y.year, month: m }))));
-    MONTHS.forEach((l, m) => add(l, `Loon ${selectedYear}`, { tab: 'payroll', month: m }));
-    return out;
-  }
-  let hits = [];
-  function showResults() {
-    const words = key($('globalSearch').value).split(/\s+/).filter(Boolean), box = $('searchResults');
-    hits = words.length ? searchIndex().filter(h => words.every(w => key(h.label + ' ' + h.info).includes(w))).slice(0, 12) : [];
-    box.classList.toggle('hidden', !words.length);
-    box.innerHTML = hits.map((h, i) => `<button type="button" data-hit="${i}"><b>${esc(h.label)}</b><small>${esc(h.info)}</small></button>`).join('') || '<p class="muted">Niets gevonden.</p>';
-  }
-  function openHit(h) {
-    if (!h) return;
-    const g = h.go;
-    if (g.year) selectedYear = g.year;
-    if (g.month !== undefined) selectedMonth = g.month;
-    if (g.tab === 'expenses') { $('txStatus').querySelector('[data-status="all"]').click(); }
-    $('globalSearch').value = '';
-    $('searchResults').classList.add('hidden');
-    switchTab(g.tab);
-    if (g.sub) document.querySelector(`#settingsPanel [data-subtab="${g.sub}"]`).click();
-  }
-
   /* ---------- Bediening ---------- */
   const setYear = e => { selectedYear = Number(e.target.value); renderAll(); };
   $('globalYear').onchange = $('limitYear').onchange = setYear;
@@ -1619,6 +1666,12 @@
   $('rateWarningBtn').onclick = () => { switchTab('settings'); document.querySelector('[data-subtab="limits"]').click(); };
   $('viewAllTransactionsBtn').onclick = () => switchTab('expenses');
   $('yearSummary').onpointermove = $('yearSummary').onpointerdown = e => showShare(shareAt(e));
+  $('yearSummary').onclick = e => {
+    if (!e.target.closest('[data-january-pay]')) return;
+    switchTab('settings');
+    document.querySelector('[data-subtab="belgianLaw"]').click();
+    $('settingJanuaryPay').focus();
+  };
   $('yearSummary').onpointerleave = e => { if (e.pointerType === 'mouse') showShare(-1); };
   $('yearRows').onclick = e => { const btn = e.target.closest('tr')?.querySelector('[data-open-month]'); if (btn) { selectedMonth = Number(btn.dataset.openMonth); switchTab('payroll'); } };
   $('calTodayBtn').onclick = () => { const now = new Date(); selectedYear = now.getFullYear(); selectedMonth = now.getMonth(); calDay = now.getDate(); renderAll(); };
@@ -1630,7 +1683,7 @@
     const [year, month, ...id] = btn.dataset.upcomingPay.split(':');
     const item = data.years[year].expenses[month].find(x => x.id === id.join(':'));
     item.paid = true;
-    item.paidDay = clampDay(Number(year), Number(month), new Date().getDate());
+    item.paidOn = todayIso();
     save(item.name, `Betaald, ${euro(item.amount)}`);
   };
 
@@ -1669,7 +1722,7 @@
     if (delExp) list.splice(at, 1);
     else {
       item.paid = !item.paid;
-      item.paidDay = item.paid ? clampDay(selectedYear, selectedMonth, new Date().getDate()) : null;
+      item.paidOn = item.paid ? todayIso() : null;
     }
     if (delExp) save(item.name, `Verwijderd uit ${lower(month)} ${year}`, { type: 'del', undo: () => { data.years[year]?.expenses[month].splice(at, 0, item); renderAll(); } });
     else save(item.name, `${item.paid ? 'Betaald' : 'Weer te betalen'}, ${euro(item.amount)}`);
@@ -1682,6 +1735,7 @@
   $('expenseFreq').innerHTML = Object.entries(FREQ_LABELS).map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
   $('expenseMonth').innerHTML = MONTHS.map((m, i) => `<option value="${i}">${m}</option>`).join('');
   $('expenseFreq').onchange = fillScope;
+  $('expensePaid').onchange = e => { if (e.target.checked && !$('expensePaidOn').value) $('expensePaidOn').value = todayIso(); };
   $('expenseForm').addEventListener('change', showScope);
   $('expenseForm').addEventListener('input', showScope);
   $('expenseName').onchange = e => { $('expenseCat').value = categoryOf(e.target.value); enhanceSelects(); };
@@ -1697,6 +1751,8 @@
     e.preventDefault();
     const form = readExpense(), { old, entry, month } = form, name = entry.name, list = yr().expenses[selectedMonth], target = yr().expenses[month];
     if (!name) return warn('Vul een naam in');
+    if (!validInput($('expenseAmount').value)) return warnNumber($('expenseAmount').value);
+    if ($('editId').value && !old) { closeModals(); return warn(name, 'Deze transactie is intussen verwijderd in een ander tabblad'); }
     const plan = repeatPlan(form), undo = [];
     const put = (to, x) => { const item = { ...x, id: newId() }; to.push(item); undo.push(() => { const at = to.indexOf(item); if (at >= 0) to.splice(at, 1); }); };
     const cut = (from, x) => { const at = from.indexOf(x); from.splice(at, 1); undo.push(() => from.splice(at, 0, x)); };
@@ -1731,6 +1787,8 @@
   $('goalCancel').onclick = () => setGoalForm(null);
   $('goalForm').onsubmit = e => {
     e.preventDefault();
+    const wrong = ['gTarget', 'gStart', 'gMonthly'].map(id => $(id).value).find(v => !validInput(v));
+    if (wrong !== undefined) return warnNumber(wrong);
     const values = readGoal(), { name, target, tx } = values;
     if (!name || target <= 0 || data.goals.some(g => g.id !== goalEdit && key(g.name) === key(name))) return warn('Kies een unieke naam en een doelbedrag');
     const old = data.goals.find(g => g.id === goalEdit), goal = old || { id: 'g' + Date.now() }, before = { ...goal }, catalog = structuredClone(data.catalog);
@@ -1763,7 +1821,7 @@
     if (goalEdit === g.id) setGoalForm(null);
     save(g.name, `Spaardoel verwijderd${items.length ? `, met ${countText(items.length)}` : ''}`, { type: 'del', undo: undoAll(undo) });
   }
-  const confirmGoal = withPaid => () => { const g = goalToDelete; closeModals(); if (data.goals.includes(g)) deleteGoal(g, withPaid); };
+  const confirmGoal = withPaid => () => { const g = data.goals.find(x => x.id === goalToDelete); closeModals(); if (g) deleteGoal(g, withPaid); };
   $('deleteGoalAll').onclick = confirmGoal(true);
   $('deleteGoalKeep').onclick = confirmGoal(false);
   $('goalList').onclick = e => {
@@ -1779,7 +1837,7 @@
     if (gdel) {
       const paid = deposits(g.tx).filter(d => d.e.paid);
       if (!paid.length) return deleteGoal(g);
-      goalToDelete = g;
+      goalToDelete = g.id;
       $('deleteGoalText').textContent = `${g.name} heeft ${paid.length} betaalde ${paid.length === 1 ? 'storting' : 'stortingen'}, samen ${euro(total(paid.map(d => d.e)))}. Wil je die ook uit Transacties en Jaaroverzicht halen? Geplande stortingen verdwijnen altijd.`;
       openModal('deleteGoalModal');
     } else if (plan && (b.textContent === 'Plan stortingen' || plannedGoal(g.tx) && g.skip?.includes(selectedYear * 12 + selectedMonth))) {
@@ -1794,10 +1852,10 @@
       if (amount <= 0) return warn('Vul een bedrag in');
       if (plan && list.some(x => key(x.name) === key(g.tx))) return warn(g.name, 'Deze maand staat er al een storting');
       setCategory(g.tx, 'Sparen');
-      const paidDay = dep ? clampDay(selectedYear, selectedMonth, new Date().getDate()) : null, planned = dep && list.find(x => !x.paid && key(x.name) === key(g.tx));
+      const paidOn = dep ? todayIso() : null, planned = dep && list.find(x => !x.paid && key(x.name) === key(g.tx));
       const other = dep && plannedGoal(g.tx) && planned?.amount !== round2(amount);
-      if (planned) Object.assign(planned, { amount: round2(amount), paid: true, paidDay });
-      else list.push({ id: newId(), name: g.tx, amount: round2(amount), freq: 'onetime', dueDay: 1, paid: !!dep, paidDay, every: false });
+      if (planned) Object.assign(planned, { amount: round2(amount), paid: true, paidOn });
+      else list.push({ id: newId(), name: g.tx, amount: round2(amount), freq: 'onetime', dueDay: 1, paid: !!dep, paidOn, every: false });
       if (other) replan(g, []); // meer of minder gestort dan gepland: de volgende maanden volgen
       save(g.name, `${euro(amount)} ${dep ? 'gestort' : 'ingepland'} in ${lower(selectedMonth)}`);
     }
@@ -1812,7 +1870,7 @@
   // Een instelling bewaren; de melding toont de naam en de nieuwe waarde zoals ze op het scherm staan
   function bindSetting(id, put, title, text = v => v) {
     const el = $(id);
-    el.onchange = () => { put(el.value); save(title || el.closest('label').querySelector('span').textContent.replace(/ \(.*\)/, ''), () => el.tagName === 'SELECT' ? el.options[el.selectedIndex].text : text(el.value)); };
+    el.onchange = () => { if (el.inputMode && !validInput(el.value)) { warnNumber(el.value); return renderAll(); } put(el.value); save(title || el.closest('label').querySelector('span').textContent.replace(/ \(.*\)/, ''), () => el.tagName === 'SELECT' ? el.options[el.selectedIndex].text : text(el.value)); };
   }
   bindSetting('settingTheme', v => { data.theme = v; });
   $('settingAccent').oninput = e => { data.accent = e.target.value; applyTheme(); persist(); };
@@ -1826,6 +1884,7 @@
   bindSetting('settingEcoMonth', v => { data.bonusMonths.ecocheques = Number(v); });
   bindSetting('settingPremiumMonth', v => { data.bonusMonths.premium = Number(v); });
   bindSetting('settingDependents', v => { data.law.dependents = Math.min(20, Math.max(0, parseInt(v, 10) || 0)); });
+  bindSetting('settingJanuaryPay', v => { yr().januaryPay = v.trim() ? round2(parseNum(v)) : null; }, '', v => v ? `€ ${v}` : 'Niet ingevuld');
   bindSetting('settingHolidayCap', v => { yr().vacation.cap = Math.max(0, parseNum(v) || 152); }, '', v => `${v} uur`);
 
   // Tarieven voor een nieuw jaar: laatste bedragen overnemen, nog te bevestigen
@@ -1833,7 +1892,7 @@
   // Zet wat elk jaar terugkomt in het nieuwe jaar, als het aan het einde van het vorige jaar nog liep
   function carryOver(from, to) {
     from.expenses.forEach((list, m) => list.filter(e => e.every && m + STEPS[e.freq] > 11).forEach(e => monthsOf(e.freq, m).forEach(i => {
-      if (!to.expenses[i].some(x => key(x.name) === key(e.name))) to.expenses[i].push({ ...e, id: newId(), paid: false, paidDay: null });
+      if (!to.expenses[i].some(x => key(x.name) === key(e.name))) to.expenses[i].push({ ...e, id: newId(), paid: false, paidOn: null });
     })));
   }
   // Voegt het volgende jaar toe op basis van het jaar from
@@ -1857,17 +1916,23 @@
   $('duplicateYearBtn').onclick = () => addYear(yr(), (next, from) => {
     const copy = structuredClone(from);
     copy.year = next;
+    copy.januaryPay = null;
     copy.limits = nextLimits(copy.limits, next);
     copy.abroad = copy.abroad.map(() => []); // de datums gelden niet voor het nieuwe jaar, het aantal dagen blijft
     const planned = data.goals.filter(g => g.date || g.monthly).map(g => key(g.tx)); // die stortingen worden opnieuw berekend
     copy.expenses = copy.expenses.map(list => list.filter(e => !planned.includes(key(e.name))));
-    copy.expenses.flat().forEach(e => Object.assign(e, { id: newId(), paid: false, paidDay: null }));
+    copy.expenses.flat().forEach(e => Object.assign(e, { id: newId(), paid: false, paidOn: null }));
     return copy;
   }, 'Gedupliceerd');
   $('deleteYearBtn').onclick = () => { $('deleteYearTargetLabel').textContent = $('deleteYearSelect').value; openModal('deleteYearModal'); };
   $('deleteYearConfirm').onclick = () => {
     const year = Number($('deleteYearTargetLabel').textContent);
-    if (allYears().length <= 1) return;
+    if (allYears().length <= 1 || !data.years[year]) return closeModals();
+    // Wat dat jaar voor een spaardoel gestort is, blijft gespaard: het telt voortaan mee als beginbedrag
+    data.goals.forEach(g => { g.start = round2(g.start + total(deposits(g.tx).filter(d => d.e.paid && Math.floor(d.at / 12) === year).map(d => d.e))); });
+    if (goalEdit) setGoalForm(null);
+    // Het loon van december is in januari van het volgende jaar ontvangen en blijft daar meetellen
+    if (data.years[year + 1]) data.years[year + 1].januaryPay = laterPay(data.years[year], 11);
     delete data.years[year];
     if (selectedYear === year) selectedYear = Math.max(...allYears());
     closeModals();
@@ -1892,10 +1957,16 @@
   };
   const catList = $('settingsExpenseNamesList');
   catList.onclick = e => {
+    const picker = e.target.closest('[data-cat-icon]');
+    if (picker) {
+      if (openMenu?.trigger === picker) return closeMenu();
+      const cat = CATS[picker.dataset.catIcon];
+      return showMenu(picker, Object.entries(CAT_ICONS).map(([k, [text]]) => ({ value: k, text, icon: k, selected: k === iconOf(cat) })), k => { setIcon(cat, k); save(cat, `Icoon: ${CAT_ICONS[k][0]}`); });
+    }
     const btn = e.target.closest('button'), item = btn && data.catalog[btn.dataset.renameIdx ?? btn.dataset.removeNameIdx];
     if (!item) return;
     if (btn.dataset.renameIdx) {
-      renameTarget = item;
+      renameTarget = item.name;
       $('renameNameInput').value = item.name;
       return openModal('renameNameModal', 'renameNameInput');
     }
@@ -1904,12 +1975,13 @@
     save(item.name, 'Naam verwijderd', { type: 'del' });
   };
   $('renameNameConfirm').onclick = () => {
-    const next = $('renameNameInput').value.trim(), before = renameTarget.name, old = key(before);
+    const next = $('renameNameInput').value.trim(), before = renameTarget, old = key(before), item = findName(before);
     if (!next) return warn('Vul een naam in');
-    if (findName(next) && findName(next) !== renameTarget) return warn(next, 'Deze naam bestaat al');
+    if (!item) { closeModals(); return warn(before, 'Deze naam is intussen gewijzigd in een ander tabblad'); }
+    if (findName(next) && findName(next) !== item) return warn(next, 'Deze naam bestaat al');
     Object.values(data.years).forEach(y => y.expenses.flat().forEach(e => { if (key(e.name) === old) e.name = next; }));
     data.goals.forEach(g => { if (key(g.tx) === old) g.tx = next; });
-    renameTarget.name = next;
+    item.name = next;
     closeModals();
     save(next, `Hernoemd, was ${before}`);
   };
@@ -1920,6 +1992,9 @@
       return to ? warn(to, 'Deze categorie bestaat al') : warn('Vul een naam in');
     }
     data.catalog.filter(c => categoryOf(c.name) === from).forEach(c => { c.category = to; });
+    const icon = iconOf(from);
+    delete data.catIcons[from];
+    setIcon(to, icon);
     data.catList[data.catList.indexOf(from)] = to;
     save(to, `Categorie hernoemd, was ${from}`);
   });
@@ -1956,13 +2031,8 @@
     if (file) readFile(file, null);
   };
 
-  $('globalSearch').oninput = $('globalSearch').onfocus = showResults;
-  $('globalSearch').onkeydown = e => { if (e.key === 'Enter') openHit(hits[0]); };
-  $('searchResults').onclick = e => openHit(hits[e.target.closest('[data-hit]')?.dataset.hit]);
-
   document.addEventListener('click', e => {
     if (openMenu && !openMenu.menu.contains(e.target) && !openMenu.anchor.contains(e.target)) closeMenu();
-    if (!$('searchBox').contains(e.target)) $('searchResults').classList.add('hidden');
     if (e.target.closest('[data-close]')) closeModals();
   });
   document.addEventListener('change', e => { if (e.target.tagName === 'SELECT') enhanceSelects(); });
@@ -1970,7 +2040,6 @@
     if (e.key !== 'Escape') return;
     if (openMenu) return closeMenu(true);
     closeModals();
-    $('searchResults').classList.add('hidden');
   });
   // Scrollen met het toetsenbord, ook als de focus in de balk bovenaan staat
   document.addEventListener('keydown', e => {
@@ -1988,13 +2057,13 @@
     if (e.key !== STORE_KEY || !e.newValue || e.newValue === lastStored) return;
     const year = selectedYear, month = selectedMonth;
     try {
-      lastStored = e.newValue;
+      syncing = true;
       applyData(JSON.parse(e.newValue));
       if (data.years[year]) selectedYear = year;
       selectedMonth = month;
       renderAll();
       showToast('Bijgewerkt', 'Gewijzigd in een ander tabblad', { type: 'info' });
-    } catch { /* ongeldige waarde: negeren */ }
+    } catch { /* ongeldige waarde: negeren */ } finally { syncing = false; }
   });
 
   // Vegen naar links of rechts wisselt van pagina (tablet en telefoon)
@@ -2025,7 +2094,14 @@
   try { stored = localStorage.getItem(STORE_KEY); } catch { storageOk = false; }
   if (stored) {
     lastStored = stored;
-    try { applyData(JSON.parse(stored)); }
+    try {
+      const parsed = JSON.parse(stored);
+      // Eenmalige kopie van de gegevens van vóór de vaste id's en volledige betaaldatums
+      if (Object.values(parsed.years || {}).some(y => y?.expenses?.flat().some(e => e && !e.id))) {
+        try { if (!localStorage.getItem(STORE_KEY + '_vorige')) localStorage.setItem(STORE_KEY + '_vorige', stored); } catch { /* opslag vol of geblokkeerd */ }
+      }
+      applyData(parsed);
+    }
     catch {
       // Niets overschrijven zonder kopie
       try { localStorage.setItem(STORE_KEY + '_beschadigd', stored); } catch { /* opslag vol of geblokkeerd */ }
