@@ -74,6 +74,13 @@ svg { display:block; }
 /* ---------- Paginakop ---------- */
 .page-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; padding:16px var(--pad) 0; }
 .page-head h1 { min-height:40px; display:flex; align-items:center; }
+#yearControl { display:flex; align-items:center; height:40px; border:1px solid var(--input-border); border-radius:10px; background:var(--surface); }
+body.dark #yearControl { background:var(--surface-2); }
+#yearControl button { display:grid; place-items:center; width:40px; height:100%; padding:0; border:0; border-radius:9px; background:none; color:var(--muted); }
+#yearControl #yearBtn { width:58px; color:var(--ink); font-weight:600; }
+#yearControl button:hover:not(:disabled) { color:var(--green-text); }
+#yearControl button:disabled { opacity:.35; cursor:default; }
+#yearControl svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; }
 #monthStrip { flex:1 0 100%; min-width:0; display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; }
 #monthStrip button { flex:1 0 54px; padding:7px 0; border:1px solid var(--line); border-radius:999px; background:var(--surface); color:var(--muted); font-size:14px; }
 #monthStrip button:hover { border-color:var(--green); color:var(--ink); }
@@ -82,7 +89,6 @@ main { flex:1 0 auto; width:100%; padding:16px var(--pad) 24px; }
 
 /* ---------- Bouwstenen ---------- */
 .card { min-width:0; padding:18px 20px; background:var(--surface); border:1px solid var(--line); border-radius:14px; box-shadow:0 1px 2px rgba(15,23,42,.04); }
-.cat-card { border:1px solid var(--line); border-top:4px solid var(--c); border-radius:14px; padding:12px 14px; }
 /* Icoon van een categorie, in de kleur van die categorie */
 .cat-icon { display:grid; place-items:center; width:36px; height:36px; flex:none; padding:0; border:1px solid transparent; border-radius:10px; background:color-mix(in srgb, var(--c) 18%, transparent); color:color-mix(in srgb, var(--c) 65%, var(--ink)); }
 :is(.cat-icon, .with-icon) svg { width:20px; height:20px; flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
@@ -149,8 +155,6 @@ input[type="checkbox"]:checked::after { content:""; width:5px; height:9px; borde
 .input-rows :is(.field, .combo, .select-trigger) { height:34px; }
 .input-rows input:not([type="checkbox"]) { text-align:right; }
 .input-rows .select { grid-column:2 / -1; }
-.input-rows.wide :is(label, .row) { grid-template-columns:minmax(0,1fr) minmax(0,1.4fr); }
-.input-rows.wide input { text-align:left; }
 .select { position:relative; display:inline-block; width:100%; max-width:100%; vertical-align:middle; }
 .select.fit { width:auto; }
 .select select { display:none; }
@@ -237,8 +241,6 @@ th.num, td.num { text-align:right; }
 .tx-mini { --row:52px; max-height:calc(12 * var(--row)); overflow-y:auto; scrollbar-width:thin; margin-right:-12px; padding-right:12px; }
 .tx-mini .tl-row { grid-template-columns:30px 12px 32px minmax(0,1fr) auto 32px; gap:10px; }
 .tx-mini .pay-btn { padding:6px; }
-.two { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, var(--min, 420px)), 1fr)); gap:var(--gap); }
-.two.three { --min:340px; }
 .facts { flex:1; display:grid; grid-auto-rows:1fr; grid-template-columns:repeat(auto-fit, minmax(min(100%, max(150px, 30%)), 1fr)); gap:10px; margin-top:16px; }
 .facts > div, .goal-facts > div { display:flex; flex-direction:column; justify-content:center; padding:12px 14px; border-radius:12px; background:var(--surface-2); }
 .facts strong { font-size:var(--t4); }
@@ -329,11 +331,13 @@ th.num, td.num { text-align:right; }
 #calDayInfo h3 { margin-bottom:8px; }
 #calDayInfo .note { margin-top:12px; }
 .line { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:5px 0; }
-.line small { display:block; }
-.day-group { margin-top:10px; padding:8px 12px; border-left:4px solid var(--open); border-radius:10px; background:var(--surface-2); }
-.day-group.done { border-color:var(--paid); }
-.day-group .title { font-weight:600; color:var(--open-text); }
-.day-group.done .title { color:var(--paid-text); }
+.day-list { --row:52px; }
+.day-list .tl-row { grid-template-columns:32px minmax(0,1fr) auto 24px; }
+/* Naam en frequentie op één regel; past dat niet, dan komt het label eronder */
+.day-list .tl-head { flex-wrap:wrap; gap:0 8px; }
+.day-list .tl-name { max-width:100%; text-overflow:ellipsis; white-space:nowrap; }
+.day-list .neg { color:var(--open-text); }
+#calDayInfo h3 small { display:block; font-weight:400; }
 .hol-name { margin:4px 0; color:var(--holiday); font-weight:600; }
 /* Vaste plaats bovenaan: zo markeer je vlot meerdere dagen na elkaar */
 .day-abroad { display:flex; align-items:center; gap:8px; min-height:43px; margin-bottom:12px; border-block:1px solid var(--line); color:var(--ink); font-size:var(--t3); font-weight:400; cursor:pointer; }
@@ -456,54 +460,81 @@ th.num, td.num { text-align:right; }
 .goal .actions .field { width:110px; height:36px; flex:1 1 90px; }
 
 /* ---------- Instellingen ---------- */
-#settingsPanel > .seg { margin-bottom:var(--gap); }
-.subpanel h2 + .note { margin-top:2px; }
-.subpanel h2 { margin-bottom:0; }
-.subpanel :is(h2, .note) + :is(.fields, .actions, .input-rows) { margin-top:14px; }
-.settings-hint { margin-top:14px; }
+/* Menu links, de instellingen rechts in regels: naam en uitleg links, keuze rechts */
+#settingsPanel:not(.hidden) { display:grid; grid-template-columns:260px minmax(0,1fr); gap:28px; align-items:start; max-width:1340px; }
+#settingsTabs { position:sticky; top:16px; display:grid; gap:4px; }
+#settingsTabs button { display:flex; align-items:center; gap:12px; padding:9px 14px; border:0; border-radius:12px; background:none; color:var(--muted); text-align:left; }
+#settingsTabs button:hover { background:var(--surface); }
+#settingsTabs .on, #settingsTabs .on:hover { background:var(--green-soft); color:var(--green-text); }
+#settingsTabs svg { width:20px; height:20px; flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+#settingsTabs b { display:block; color:var(--ink); font-weight:500; line-height:1.35; }
+#settingsTabs .on b { color:var(--green-text); }
+#settingsTabs small { display:block; }
+#settingsTabs small.warn { color:var(--warn); }
+.subpanel h2 { margin-bottom:4px; }
+.subpanel > h3 { margin-top:20px; color:var(--green-text); font-size:var(--t2); }
+.subpanel h2 + h3 { margin-top:8px; }
+.set { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px 24px; align-items:center; min-height:58px; padding:9px 0; font-size:var(--t3); font-weight:400; }
+.set + .set, .note + .set { border-top:1px solid var(--line); }
+.note + .set { margin-top:10px; }
+.set > div > span { color:var(--ink); font-weight:500; }
+.set > div > small { display:block; max-width:60ch; }
+.set > .field { width:130px; text-align:right; }
+.set > .select { width:180px; }
+.set.wide > .select { width:380px; }
 .accent-row { display:flex; align-items:center; gap:12px; height:34px; }
-#subtab-years .card { display:flex; flex-direction:column; }
-#subtab-years .actions { margin-top:auto; padding-top:14px; }
-.swatch { width:28px; height:28px; padding:0; border:3px solid var(--surface); border-radius:50%; box-shadow:0 0 0 1px var(--line); }
+.swatch { width:28px; height:28px; padding:0; border:3px solid var(--surface); border-radius:50%; box-shadow:0 0 0 1px var(--line); cursor:pointer; }
 .swatch.active { box-shadow:0 0 0 2px var(--green); }
-.swatch { cursor:pointer; }
 /* Eigen kleur: rondje zoals de andere, aangeduid als geen van de vaste kleuren gekozen is */
 input.swatch { appearance:none; overflow:hidden; background:none; }
 input.swatch::-webkit-color-swatch-wrapper { padding:0; }
 input.swatch::-webkit-color-swatch { border:0; border-radius:50%; }
 input.swatch::-moz-color-swatch { border:0; border-radius:50%; }
 .accent-row:not(:has(button.active)) input { box-shadow:0 0 0 2px var(--green); }
-.adders { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap:12px var(--gap); margin:14px 0 18px; }
-.adder { display:flex; gap:8px; }
-.adder .field { flex:1 1 140px; min-width:0; }
-.adder .btn { flex:none; min-height:40px; }
-#settingsExpenseNamesList { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap:var(--gap); align-items:start; }
-.cat-card { padding-bottom:4px; }
-.cat-card header { display:flex; gap:8px; align-items:center; margin-bottom:8px; }
-.cat-title { flex:1; min-width:0; padding:2px 0; border:0; border-bottom:1px dashed var(--input-border); background:none; font-size:var(--t4); font-weight:600; }
+.year-row { display:grid; grid-template-columns:64px minmax(0,1fr) auto; gap:4px 12px; align-items:center; min-height:62px; padding:8px 0; border-bottom:1px solid var(--line); }
+.year-row > b { font-size:var(--t5); }
+.year-row small { display:block; }
+.year-row .icon-btn:disabled { opacity:.35; cursor:default; }
+/* Categorieën: lijst links, namen rechts */
+.cat-split { display:grid; grid-template-columns:270px minmax(0,1fr); gap:20px 28px; align-items:start; margin-top:14px; }
+.cat-split > div { min-width:0; }
+#catNav { display:grid; gap:2px; }
+#catNav button { display:flex; align-items:center; gap:10px; min-height:44px; padding:6px 12px 6px 8px; border:1px solid transparent; border-radius:10px; background:none; text-align:left; }
+#catNav button:hover { background:var(--surface-2); }
+#catNav .on, #catNav .on:hover { background:var(--green-soft); }
+#catNav .over { border-color:var(--green); background:var(--green-soft); }
+#catNav button > * { pointer-events:none; }
+#catNav b { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; font-weight:500; }
+#catNav .cat-icon { width:30px; height:30px; border-radius:8px; }
+#catNav .cat-icon svg { width:17px; height:17px; }
+#catDetail header { display:flex; gap:12px; align-items:center; min-height:44px; margin-bottom:8px; }
+.cat-title { flex:0 1 320px; min-width:0; padding:2px 0; border:0; border-bottom:1px dashed var(--input-border); background:none; font-size:var(--t4); font-weight:600; }
 .cat-title[readonly] { border-color:transparent; outline:0; }
-.cat-card li { display:flex; gap:4px; align-items:center; padding:3px 0; border-top:1px solid var(--line); cursor:grab; }
-.cat-card .name { flex:1; min-width:0; overflow-wrap:anywhere; }
-.cat-card .grip { width:16px; color:var(--muted); }
-.cat-card.over { border-color:var(--green); background:var(--green-soft); }
-.rate-top { display:flex; flex-wrap:wrap; align-items:flex-start; gap:12px 24px; margin-bottom:var(--gap); }
-.rate-top label { flex:0 0 150px; }
-#rateStatus { flex:1 1 280px; max-width:95ch; }
-#rateEditBtn { margin-left:auto; }
+#catDetail li { display:flex; gap:4px; align-items:center; min-height:44px; border-top:1px solid var(--line); }
+#catDetail li[draggable] { cursor:grab; }
+#catDetail .name { flex:1; min-width:0; overflow-wrap:anywhere; }
+#catDetail .grip { width:20px; color:var(--muted); }
+.adder { display:flex; gap:8px; margin-top:12px; }
+.adder .field { flex:1 1 100px; min-width:0; }
+.adder .btn { flex:none; min-height:40px; }
+/* Tarieven */
+.rate-top { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; margin-top:8px; }
+#rateState { flex:1; }
+#rateStatus { max-width:95ch; margin:10px 0 14px; }
 #rateStatus .check { margin-top:8px; font-size:14px; }
 #rateStatus a { color:var(--green-text); }
-.rate-card { padding:0; }
+.rate-card { border-top:1px solid var(--line); }
 .rate-card summary { display:flex; align-items:center; gap:14px; cursor:pointer; list-style:none; }
-.rate-card > summary { padding:16px 20px; border-radius:14px; }
-.rate-card > summary:hover { background:var(--surface-2); }
+.rate-card > summary { min-height:62px; padding:9px 0; }
+.rate-card > summary:hover h3 { color:var(--green-text); }
 .rate-card summary::-webkit-details-marker { display:none; }
 .rate-card summary::before { content:""; width:8px; height:8px; flex:none; border:solid var(--muted); border-width:0 2px 2px 0; transform:rotate(-45deg); transition:transform .15s; }
 .rate-card[open] > summary::before, .rate-more[open] > summary::before { transform:rotate(45deg); }
 .rate-card > summary > span { flex:1; min-width:0; }
 .rate-card > summary .note { display:block; }
 .rate-card > summary b { text-align:right; color:var(--green-text); }
-.rate-body { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, max(440px, 50% - 20px)), 1fr)); gap:20px 40px; align-items:start; }
-.rate-card > .rate-body { padding:4px 20px 20px; }
+.rate-body { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, max(440px, 50% - 16px)), 1fr)); gap:20px 32px; align-items:start; }
+.rate-card > .rate-body { padding:4px 0 20px; }
 .rate-body > div { min-width:0; }
 .rate-you { grid-column:1 / -1; padding:10px 14px; border-radius:10px; background:var(--surface-2); }
 .rate-more { grid-column:1 / -1; padding-top:14px; border-top:1px solid var(--line); }
@@ -513,7 +544,6 @@ input.swatch::-moz-color-swatch { border:0; border-radius:50%; }
 .rate-table .mine > * { background:var(--green-soft); }
 .rate-table.read :is(th, td) { padding:7px 8px; }
 .rate-table.read .more { padding-right:0; }
-#limitCards { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--gap); }
 .rate-table { margin-top:8px; }
 .rate-table th, .rate-table td { padding:4px; }
 .rate-table tbody th { font-weight:500; }
@@ -528,7 +558,8 @@ input.swatch::-moz-color-swatch { border:0; border-radius:50%; }
 .rate-table .field { height:36px; padding:0 8px; text-align:right; min-width:0; }
 .rate-table .more { padding-right:13px; }
 .rate-table + .fields { margin-top:14px; }
-#yearPrep:not(:empty) { margin-bottom:var(--gap); }
+#yearPrep:not(:empty) { margin-bottom:14px; padding:14px 16px; border-radius:12px; background:var(--surface-2); }
+#yearPrep .fields { max-width:460px; margin-top:8px; }
 .index-line { margin-top:10px; }
 .warning { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 16px; margin-bottom:var(--gap); padding:10px 16px; border-left:4px solid #f59e0b; border-radius:10px; background:color-mix(in srgb, #f59e0b 14%, var(--surface)); }
 
@@ -596,7 +627,6 @@ footer { flex:none; display:flex; align-items:center; gap:8px 16px; min-height:c
   main { padding-block:12px 14px; }
   footer { min-height:calc(34px + var(--safe)); padding-block:4px calc(4px + var(--safe)); }
   .card { padding-block:14px; }
-  .rate-card { padding:0; }
   .tile { padding-block:8px; }
   .pay-line { --row:32px; }
   .facts { margin-top:12px; }
@@ -650,7 +680,25 @@ footer { flex:none; display:flex; align-items:center; gap:8px 16px; min-height:c
 @media (max-width:900px) {
   #overviewPanel > #monthBar { grid-template-columns:repeat(6, minmax(0,1fr)); }
 }
+@media (max-width:1000px) {
+  /* Het menu van Instellingen wordt een strook die opzij schuift */
+  #settingsPanel:not(.hidden) { grid-template-columns:minmax(0,1fr); gap:12px; }
+  #settingsTabs { display:flex; overflow-x:auto; scrollbar-width:none; }
+  #settingsTabs { position:static; }
+  #settingsTabs button { flex:none; }
+  #settingsTabs :is(small, svg) { display:none; }
+}
 @media (max-width:700px) {
+  .cat-split { grid-template-columns:minmax(0,1fr); }
+  .cat-split > div { display:contents; }
+  #catNav { order:-1; display:flex; overflow-x:auto; scrollbar-width:none; }
+  #catNav button { flex:none; }
+  #addCatForm { order:1; margin:0; padding-top:16px; border-top:1px solid var(--line); }
+  #addNameForm { margin:0; }
+  .set:has(.seg, .select) { grid-template-columns:minmax(0,1fr); }
+  .set > .select, .set.wide > .select { width:100%; }
+  .year-row { grid-template-columns:58px minmax(0,1fr); }
+  .year-row .actions { grid-column:2; }
   #yearStats { grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px; }
   #yearBar { gap:8px 22px; }
   #yearBar .go { margin-left:0; }
@@ -662,6 +710,9 @@ footer { flex:none; display:flex; align-items:center; gap:8px 16px; min-height:c
   #yearCats > div { grid-template-columns:28px minmax(0,1fr) auto 34px; gap:2px 10px; padding:6px 0; }
   #yearCats .cat-icon { grid-row:1 / 3; }
   .tx-mini .tl-row { gap:7px; font-size:14px; }
+  .day-list .freq:has(+ .neg) { display:none; }
+  .day-list .tl-row:not(:has(.tick)) .tl-name { white-space:normal; }
+  .day span { gap:1px; }
   #yearCats .meter { grid-area:2 / 2 / 3 / 5; }
   /* Een regel per activiteit: naam en opbrengst links, het veld rechts */
   .tiles { flex-direction:column; gap:0; padding:4px 14px; border:1px solid var(--line); border-radius:14px; background:var(--surface); }
@@ -690,14 +741,10 @@ footer { flex:none; display:flex; align-items:center; gap:8px 16px; min-height:c
   #txList { --row:68px; }
   #txList .tl-name { padding-right:0; white-space:normal; line-height:1.25; max-height:calc(2.5em + 2px); }
   #txList .icon-btn { width:28px; }
-  .adder { flex-wrap:wrap; }
-  .adder .select { flex:1; width:auto; }
   /* Tarieftabellen passen zonder schuiven */
-  .rate-card { padding:0; }
-  .rate-card > summary { display:grid; grid-template-columns:8px minmax(0,1fr); gap:4px 14px; padding:14px; }
+  .rate-card > summary { display:grid; grid-template-columns:8px minmax(0,1fr); gap:4px 14px; }
   .rate-card > summary b { grid-column:2; text-align:left; }
   .rate-table .field { padding:0 5px; font-size:var(--t2); }
-  .rate-card > .rate-body { padding:0 14px 14px; }
   .rate-table.read :is(th, td) { padding:6px 4px; font-size:var(--t2); }
   .rate-table.read:has(th:nth-child(6)) :is(th, td) { padding:6px 2px; font-size:var(--t1); }
   .rate-table.edit .from { display:none; }

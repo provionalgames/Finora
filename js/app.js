@@ -311,6 +311,7 @@
 
   const yr = () => data.years[selectedYear];
   const allYears = () => Object.keys(data.years).map(Number).sort((a, b) => a - b);
+  const yearsAround = () => [allYears().filter(y => y < selectedYear).pop(), allYears().find(y => y > selectedYear)];
 
   /* ---------- Loonberekening ---------- */
   const bbszRow = (rows, wage) => rows.filter((r, i) => !i || wage > r[0]).pop();
@@ -742,14 +743,20 @@
       return `<button type="button" class="day ${d === today ? 'today' : ''} ${d === calDay ? 'sel' : ''} ${hol ? 'holiday' : ''} ${away ? 'abroad' : ''}" data-cal-day="${d}" aria-label="${d} ${lower(m)}${hol ? `, ${hol}` : ''}${d === payDay ? ', loon' : ''}${away ? ', buitenland' : ''}: ${items.length} transacties"><b>${d}</b><span>${d === payDay ? dot('--green') : ''}${hol ? dot('--holiday') : ''}${items.slice(0, 4).map(e => dot(e.paid ? '--paid' : '--open')).join('')}</span></button>`;
     }).join('');
     const own = byDay[calDay] || [], hol = free[`${m}-${calDay}`], away = y.abroad[m].includes(calDay), abroadDays = y.months[m].activity.abroadDays, manual = abroadDays && !y.abroad[m].length;
-    const group = (cls, title, list) => list.length ? `<div class="day-group ${cls}"><div class="line title"><span>${title}</span><span>${euro(total(list))}</span></div>
-        ${list.map(e => `<div class="line"><span>${esc(e.name)}<small>${esc(categoryOf(e.name))}</small></span><b class="num">${euro(e.amount)}</b></div>`).join('')}</div>` : '';
-    $('calDayInfo').innerHTML = `<h3>${calDay} ${lower(m)}</h3>
+    // Loon en transacties van de dag, met dezelfde rijen als in de andere lijsten
+    const open = own.filter(e => !e.paid), sub = open.length ? `${euro(total(open))} nog te betalen` : own.length ? `${euro(total(own))} betaald` : '';
+    const income = (name, amount, path, note) => `<li class="tl-row"><span class="cat-icon" style="--c:var(--green)">${payIcon(path)}</span><span class="tl-head"><span class="tl-name">${name}</span>${note ? `<small>${note}</small>` : ''}</span><b class="num">${amount}</b></li>`;
+    const payment = e => {
+      const cat = categoryOf(e.name);
+      return `<li class="tl-row ${e.paid ? 'paid' : ''}"><span class="cat-icon" style="--c:${catColor(cat)}" title="${esc(cat)}">${iconSvg(iconOf(cat))}</span>
+        <span class="tl-head"><span class="tl-name" title="${esc(e.name)}">${esc(e.name)}</span><span class="freq">${esc(FREQ_LABELS[e.freq])}</span>${isLate(e, year, m) ? '<small class="neg">Te laat</small>' : ''}</span><b class="num">${euro(e.amount)}</b>
+        <button type="button" class="tick" data-day-paid="${esc(e.id)}" aria-pressed="${!!e.paid}" title="${e.paid ? 'Markeer als onbetaald' : 'Markeer als betaald'}" aria-label="Betaald: ${esc(e.name)}">${e.paid ? ICONS.check : ''}</button></li>`;
+    };
+    const rows = [...(calDay === payDay ? [income(`Loon van ${lower(payMonth)}`, pay, INCOME_ICONS.Loon, payYear || y.januaryPay !== null ? '' : `${year - 1} staat niet in Finora`), ...extras.map(([l, v]) => income(l, euro(v), INCOME_ICONS[l] || GIFT))] : []), ...open.map(payment), ...own.filter(e => e.paid).map(payment)];
+    $('calDayInfo').innerHTML = `<h3>${calDay} ${lower(m)}${sub ? `<small>${sub}</small>` : ''}</h3>
       <label class="day-abroad"><i></i><span>Buitenland</span><input type="checkbox" data-cal-abroad ${away ? 'checked' : ''}></label>
       ${hol ? `<p class="hol-name">${hol} (feestdag)</p>` : ''}
-      ${calDay === payDay ? `<div class="line"><span>Loon van ${lower(payMonth)}${payYear || y.januaryPay !== null ? '' : `<small>${year - 1} staat niet in Finora</small>`}</span><b>${pay}</b></div>${extras.map(([l, v]) => `<div class="line"><span>${l}</span><b>${euro(v)}</b></div>`).join('')}` : ''}
-      ${group('open', 'Te betalen', own.filter(e => !e.paid))}${group('done', 'Betaald', own.filter(e => e.paid))}
-      ${!own.length && calDay !== payDay ? '<p class="note">Niets gepland op deze dag.</p>' : ''}
+      ${rows.length ? `<ul class="day-list">${rows.join('')}</ul>` : '<p class="note">Niets gepland op deze dag.</p>'}
       ${manual ? `<p class="note">In Activiteit & loon staat ${fmt(abroadDays, 0)} ingevuld bij Dagen buitenland. Een dag markeren vervangt dat aantal.</p>` : ''}`;
   }
   // Markeert de gekozen dag; het aantal gemarkeerde dagen telt mee als Dagen buitenland
@@ -1330,8 +1337,8 @@
     const table = (cls, head, rows) => `<table class="rate-table ${edit ? 'edit ' + cls : 'read'}">${heads(head)}<tbody>${rows}</tbody></table>`;
     const rowOf = (rows, v) => rows.reduce((found, r, i) => !i || v > r[0] ? i : found, 0);
     const mine = on => on ? ' class="mine"' : '';
-    const section = (id, title, note, value, body) => `<details class="card rate-card" data-rate="${id}" ${rateOpen.has(id) ? 'open' : ''}>
-      <summary><span><h2>${title}</h2><span class="note">${note}</span></span><b>${value}</b></summary><div class="rate-body">${body}</div></details>`;
+    const section = (id, title, note, value, body) => `<details class="rate-card" data-rate="${id}" ${rateOpen.has(id) ? 'open' : ''}>
+      <summary><span><h3>${title}</h3><span class="note">${note}</span></span><b>${value}</b></summary><div class="rate-body">${body}</div></details>`;
     const you = text => `<p class="rate-you">${text}</p>`;
 
     // 1. Bedrijfsvoorheffing op het maandloon
@@ -1376,21 +1383,27 @@
 
     const last = data.years[selectedYear - 1]?.months[11].pay.gross, next = last && indexed(last, L.index, selectedYear), done = next && yr().months.every(m => m.pay.gross === next);
     const showIndex = selectedYear > 2026, official = YEAR_LIMITS[selectedYear];
-    $('rateStatus').innerHTML = `<p><b class="status ${L.checked ? 'good' : 'warn'}">${L.checked ? 'Bevestigd' : 'Nog te controleren'}</b></p>
-      <p class="note">${L.checked ? (official ? `Officiële bedragen: ${official.source}. De bijzondere bijdrage volgt de RSZ-schalen van 2026.` : 'Je hebt deze waarden als juist gemarkeerd.') : `Hieronder staan nog waarden van een ander jaar. Neem de bedragen over uit de <a href="https://financien.belgium.be/nl/experten_partners/sociale-secretariaten-andere-dienstenbedrijven/bedrijfsvoorheffing/berekening" target="_blank" rel="noopener">sleutelformule ${selectedYear} van de FOD Financiën</a>: de 3 schijfgrenzen, beroepskosten, belastingvrije som, huwelijksquotiënt en de tabel voor vakantiegeld en premies.`}</p>
-      <label class="check"><input type="checkbox" id="limitsChecked" ${L.checked ? 'checked' : ''}>Tarieven ${selectedYear} zijn gecontroleerd</label>`;
-    $('rateEditBtn').classList.toggle('hidden', !L.checked);
-    $('rateEditBtn').textContent = rateEdit ? 'Klaar' : 'Bewerken';
-    $('yearPrep').innerHTML = showIndex ? `<div class="card"><h2>Loonindex PC 200 op 1 januari ${selectedYear}</h2>
+    $('rateState').className = `status ${L.checked ? 'good' : 'warn'}`;
+    $('rateState').textContent = L.checked ? 'Bevestigd' : 'Nog te controleren';
+    $('rateStatus').innerHTML = `<p class="note">${L.checked ? (official ? `Officiële bedragen: ${official.source}. De bijzondere bijdrage volgt de RSZ-schalen van 2026.` : 'Je hebt deze waarden als juist gemarkeerd.') : `Hieronder staan nog waarden van een ander jaar. Neem de bedragen over uit de <a href="https://financien.belgium.be/nl/experten_partners/sociale-secretariaten-andere-dienstenbedrijven/bedrijfsvoorheffing/berekening" target="_blank" rel="noopener">sleutelformule ${selectedYear} van de FOD Financiën</a>: de 3 schijfgrenzen, beroepskosten, belastingvrije som, huwelijksquotiënt en de tabel voor vakantiegeld en premies.`}</p>
+      ${L.checked && rateEdit ? `<label class="check"><input type="checkbox" id="limitsChecked" checked>Tarieven ${selectedYear} zijn gecontroleerd</label>` : ''}`;
+    $('rateEditBtn').className = `btn ${L.checked && !rateEdit ? 'soft' : 'primary'}`;
+    $('rateEditBtn').textContent = !L.checked ? 'Bevestigen' : rateEdit ? 'Klaar' : 'Bewerken';
+    $('yearPrep').innerHTML = showIndex ? `<h3>Loonindex PC 200 op 1 januari ${selectedYear}</h3>
         <p class="note">${selectedYear === 2027 ? 'Officieel 4,35%. De eerste 2% telt niet voor het deel van je loon boven € 4.000 (centenindex, voltijds).' : 'Vul het percentage in zodra het bekend is.'}</p>
         <div class="fields tight"><label><span>Index (%)</span>${input('lim_index', L.index, 'Index in procent')}</label>
           ${last ? `<button type="button" class="btn ${done ? 'plain' : 'primary'}" id="applyIndex" ${done ? 'disabled' : ''}>${done ? 'Toegepast' : 'Pas toe op alle maanden'}</button>` : ''}</div>
-        <p class="note index-line">${last ? `December ${selectedYear - 1}: ${euro(last)} bruto. Na index: <b>${euro(next)}</b>.` : `Voeg ${selectedYear - 1} toe om het loon automatisch te indexeren.`}</p></div>` : '';
+        <p class="note index-line">${last ? `December ${selectedYear - 1}: ${euro(last)} bruto. Na index: <b>${euro(next)}</b>.` : `Voeg ${selectedYear - 1} toe om het loon automatisch te indexeren.`}</p>` : '';
     $('limitCards').innerHTML = tax + extra + bbsz + kidCards;
 
     $('limitCards').querySelectorAll('details').forEach(d => { d.ontoggle = () => rateOpen[d.open ? 'add' : 'delete'](d.dataset.rate); });
-    $('rateEditBtn').onclick = () => { rateEdit = !rateEdit; renderAll(); };
-    $('limitsChecked').onchange = e => { L.checked = e.target.checked; rateEdit = false; save(`Tarieven ${selectedYear}`, L.checked ? 'Bevestigd' : 'Nog te controleren'); };
+    const confirm = on => { L.checked = on; rateEdit = false; };
+    $('rateEditBtn').onclick = () => {
+      if (L.checked) { rateEdit = !rateEdit; return renderAll(); }
+      confirm(true);
+      save(`Tarieven ${selectedYear}`, 'Bevestigd', { undo: () => { confirm(false); renderAll(); } });
+    };
+    if ($('limitsChecked')) $('limitsChecked').onchange = () => { confirm(false); save(`Tarieven ${selectedYear}`, 'Nog te controleren'); };
     if (showIndex && last) $('applyIndex').onclick = () => { yr().months.forEach(m => { m.pay.gross = next; }); save(`Brutoloon ${selectedYear}`, `${euro(next)} in alle maanden`); };
     // Alleen de velden die nu op het scherm staan
     const bind = (id, put) => { const el = $(id); if (el) bindCommitInput(el, v => { put(v); save(el.getAttribute('aria-label'), `${v.toLocaleString('nl-BE')} in de tarieven van ${selectedYear}`); }); };
@@ -1401,34 +1414,57 @@
     kidTables.forEach(([k]) => bindRows(k, L[k]));
     Object.entries(L.bbsz).forEach(([h, rows]) => bindRows('bb_' + h, rows));
   }
+  // Categorieën: de lijst links, de namen van de open categorie rechts
+  let catOpen = '';
+  function renderCats() {
+    if (!CATS.includes(catOpen)) catOpen = CATS[0];
+    const namesOf = cat => data.catalog.map((c, idx) => ({ ...c, idx })).filter(c => categoryOf(c.name) === cat).sort((a, b) => a.name.localeCompare(b.name));
+    const n = CATS.indexOf(catOpen), names = namesOf(catOpen);
+    $('catNav').innerHTML = CATS.map((cat, i) => `<button type="button" class="${i === n ? 'on' : ''}" aria-pressed="${i === n}" data-cat="${i}" style="--c:${catColor(cat)}"><span class="cat-icon">${iconSvg(iconOf(cat))}</span><b>${esc(cat)}</b><small>${namesOf(cat).length}</small></button>`).join('');
+    $('catDetail').innerHTML = `<header style="--c:${catColor(catOpen)}"><button type="button" class="cat-icon" data-cat-icon="${n}" title="Icoon kiezen" aria-label="Icoon kiezen voor ${esc(catOpen)}" aria-haspopup="listbox" aria-expanded="false">${iconSvg(iconOf(catOpen))}</button><input class="cat-title" data-cat-name="${n}" value="${esc(catOpen)}" aria-label="Naam categorie" ${catOpen === 'Overig' || catOpen === 'Sparen' ? 'readonly' : ''}></header>
+      <ul>${names.map(c => `<li draggable="true" data-drag-idx="${c.idx}"><span class="grip" aria-hidden="true">⠿</span><span class="name">${esc(c.name)}</span>${iconBtn('rename-idx', c.idx, 'Hernoemen', 'edit')}${iconBtn('remove-name-idx', c.idx, 'Verwijderen', 'trash', 'del')}</li>`).join('') || '<li class="empty">Nog geen namen in deze categorie.</li>'}</ul>`;
+    $('newExpenseNameInput').placeholder = `Nieuwe naam in ${catOpen}`;
+    $('newExpenseNameInput').setAttribute('aria-label', `Nieuwe naam in ${catOpen}`);
+  }
   function renderSettings() {
-    const options = allYears().map(y => `<option value="${y}" ${y === selectedYear ? 'selected' : ''}>${y}</option>`).join('');
-    $('globalYear').innerHTML = $('limitYear').innerHTML = $('deleteYearSelect').innerHTML = options;
-    $('deleteYearBtn').disabled = allYears().length <= 1;
-    $('settingTheme').value = data.theme;
+    const years = allYears(), next = years[years.length - 1] + 1, { marital, dependents: kids } = data.law;
+    const choose = (id, value) => pick($(id), b => b.dataset.v === String(value));
+    choose('settingTheme', data.theme);
+    choose('settingUpcomingFilter', data.upcomingFilter);
+    choose('settingSalaryPayout', data.salaryPayout === 'first' ? 'first' : 'day');
     $('settingAccent').value = data.accent;
     document.querySelectorAll('button.swatch').forEach(b => b.classList.toggle('active', b.dataset.accent === data.accent.toLowerCase()));
-    $('settingUpcomingFilter').value = data.upcomingFilter;
-    $('settingSalaryPayout').value = data.salaryPayout;
     $('settingSalaryDay').value = data.salaryDay;
     $('salaryDayWrap').classList.toggle('hidden', data.salaryPayout === 'first');
-    $('settingMarital').value = data.law.marital;
-    $('settingDependents').value = data.law.dependents;
+    $('settingMarital').value = marital;
+    $('settingDependents').value = kids;
     $('settingHolidayCap').value = fmt(yr().vacation.cap, 0);
-    $('holidayCapLabel').textContent = `Vakantieplafond ${selectedYear} (uren)`;
+    $('holidayCapLabel').textContent = `Vakantieplafond ${selectedYear}`;
     $('januaryPayWrap').classList.toggle('hidden', !!data.years[selectedYear - 1]);
     $('januaryPayLabel').textContent = `Loon ontvangen in januari ${selectedYear} (€)`;
+    $('januaryPayNote').textContent = `Het loon van december ${selectedYear - 1}`;
     $('settingJanuaryPay').value = yr().januaryPay === null ? '' : fmt(yr().januaryPay);
-    $('settingJanuaryPay').placeholder = `Loon van december ${selectedYear - 1}`;
-    $('duplicateYearBtn').textContent = `Dupliceer ${selectedYear}`;
     [['settingEcoMonth', 'ecocheques'], ['settingPremiumMonth', 'premium']].forEach(([id, k]) => { $(id).innerHTML = MONTHS.map((n, i) => `<option value="${i}" ${i === data.bonusMonths[k] ? 'selected' : ''}>${n}</option>`).join(''); });
-    $('newNameCat').innerHTML = catOptions($('newNameCat').value || 'Overig');
-    $('settingsExpenseNamesList').innerHTML = CATS.map((cat, n) => {
-      const items = data.catalog.map((c, idx) => ({ ...c, idx })).filter(c => categoryOf(c.name) === cat).sort((a, b) => a.name.localeCompare(b.name));
-      return `<section class="cat-card" data-drop-cat="${n}" style="--c:${catColor(cat)}">
-        <header><button type="button" class="cat-icon" data-cat-icon="${n}" title="Icoon kiezen" aria-label="Icoon kiezen voor ${esc(cat)}" aria-haspopup="listbox" aria-expanded="false">${iconSvg(iconOf(cat))}</button><input class="cat-title" data-cat-name="${n}" value="${esc(cat)}" aria-label="Naam categorie" ${cat === 'Overig' || cat === 'Sparen' ? 'readonly' : ''}><small>${items.length}</small></header>
-        <ul>${items.map(c => `<li draggable="true" data-drag-idx="${c.idx}"><span class="grip" aria-hidden="true">⠿</span><span class="name">${esc(c.name)}</span>${iconBtn('rename-idx', c.idx, 'Hernoemen', 'edit')}${iconBtn('remove-name-idx', c.idx, 'Verwijderen', 'trash', 'del')}</li>`).join('')}</ul></section>`;
+
+    $('yearList').innerHTML = years.map(y => {
+      const count = data.years[y].expenses.flat().length, ok = data.years[y].limits.checked;
+      return `<div class="year-row"><b>${y}</b><div>${y === new Date().getFullYear() ? 'Dit jaar, ' : ''}${count} ${count === 1 ? 'transactie' : 'transacties'}<small class="status ${ok ? 'good' : 'warn'}">${ok ? 'Tarieven bevestigd' : 'Tarieven nog te controleren'}</small></div>
+        <div class="actions"><button type="button" class="btn plain" data-copy-year="${y}" title="Kopieert ${y} met alle transacties">Dupliceer naar ${next}</button><button type="button" class="icon-btn del" data-del-year="${y}" title="Verwijder ${y}" aria-label="Verwijder ${y}" ${years.length > 1 ? '' : 'disabled'}>${ICONS.trash}</button></div></div>`;
     }).join('');
+    $('addYearBtn').textContent = `+ ${next} toevoegen`;
+    $('limitYear').innerHTML = years.map(y => `<button type="button" data-v="${y}">${y}</button>`).join('');
+    choose('limitYear', selectedYear);
+
+    // Wat er nu ingesteld is, onder elke naam in het menu
+    const color = document.querySelector('button.swatch.active')?.title.toLowerCase() || 'eigen kleur', open = years.filter(y => !data.years[y].limits.checked);
+    const sub = (tab, text) => { document.querySelector(`[data-subtab="${tab}"] small`).textContent = text; };
+    sub('defaults', `${data.theme === 'dark' ? 'Donker' : 'Licht'}, ${color}`);
+    sub('expenseNames', `${CATS.length} categorieën, ${data.catalog.length} namen`);
+    sub('belgianLaw', `${marital === 'single' ? 'Alleenstaand' : 'Met partner'}, ${kids || 'geen'} ${kids === 1 ? 'kind' : 'kinderen'}`);
+    sub('years', years.length > 2 ? `${years[0]} tot ${next - 1}` : years.join(' en '));
+    sub('limits', open.length > 1 ? `${open.length} jaren nog te controleren` : open.length ? `${open[0]} nog te controleren` : 'Alles bevestigd');
+    document.querySelector('[data-subtab="limits"] small').classList.toggle('warn', open.length > 0);
+    renderCats();
     renderLimits();
   }
   function applyTheme() {
@@ -1462,6 +1498,14 @@
     const on = strip.children[selectedMonth];
     strip.scrollLeft = on.offsetLeft - strip.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2;
   }
+  // Vorig en volgend jaar; een jaar toevoegen kan alleen in Instellingen
+  function renderYearControl() {
+    const [before, after] = yearsAround(), arrow = (id, year, none) => { const text = year ? `Naar ${year}` : none; $(id).disabled = !year; $(id).title = text; $(id).setAttribute('aria-label', text); };
+    $('yearBtn').textContent = selectedYear;
+    $('yearBtn').setAttribute('aria-label', `Jaar ${selectedYear}, kies een ander jaar`);
+    arrow('prevYear', before, 'Geen vroeger jaar');
+    arrow('nextYear', after, 'Geen later jaar');
+  }
   // Knoppen en velden worden vervangen bij het tekenen: zet de focus terug op hetzelfde element
   function keepFocus(draw) {
     const el = document.activeElement, select = el?.matches('.select-trigger') && el.previousElementSibling;
@@ -1486,6 +1530,7 @@
     renderSettings();
     enhanceSelects();
     renderMonthStrip();
+    renderYearControl();
     persist();
     keepView();
   }
@@ -1664,8 +1709,13 @@
   }
 
   /* ---------- Bediening ---------- */
-  const setYear = e => { selectedYear = Number(e.target.value); renderAll(); };
-  $('globalYear').onchange = $('limitYear').onchange = setYear;
+  const setYear = year => { selectedYear = Number(year); renderAll(); };
+  $('limitYear').onclick = e => { if (e.target.dataset.v) setYear(e.target.dataset.v); };
+  ['prevYear', 'nextYear'].forEach((id, i) => { $(id).onclick = () => { setYear(yearsAround()[i]); if ($(id).disabled) $('yearBtn').focus(); }; });
+  $('yearBtn').onclick = () => {
+    if (openMenu?.trigger === $('yearBtn')) return closeMenu();
+    showMenu($('yearBtn'), allYears().reverse().map(y => ({ value: y, text: y, selected: y === selectedYear })), setYear, { anchor: $('yearControl') });
+  };
   document.querySelectorAll('.navbtn[data-tab]').forEach(b => b.onclick = () => switchTab(b.dataset.tab));
   $('themeToggle').onclick = () => { data.theme = data.theme === 'dark' ? 'light' : 'dark'; save('Thema', data.theme === 'dark' ? 'Donker' : 'Licht'); };
   $('monthStrip').onclick = e => { if (e.target.dataset.month) { selectedMonth = Number(e.target.dataset.month); renderAll(); } };
@@ -1712,15 +1762,25 @@
   const openJanuaryPay = () => { switchTab('settings'); document.querySelector('[data-subtab="belgianLaw"]').click(); $('settingJanuaryPay').focus(); };
   $('monthFlow').onclick = $('yearStats').onclick = e => { if (e.target.closest('[data-open-pay]')) openPay(); else if (e.target.closest('[data-january-pay]')) openJanuaryPay(); };
   $('calendarGrid').onclick = e => { const btn = e.target.closest('[data-cal-day]'); if (btn) { calDay = Number(btn.dataset.calDay); keepFocus(renderCalendar); } };
-  $('calDayInfo').onclick = e => { if (e.target.closest('[data-cal-abroad]')) toggleAbroad(); };
+  // Betaald aan of uit, vandaag als betaaldatum
+  const togglePaid = (item, before) => {
+    item.paid = !item.paid;
+    item.paidOn = item.paid ? todayIso() : null;
+    before?.(item);
+    save(item.name, `${item.paid ? 'Betaald' : 'Weer te betalen'}, ${euro(item.amount)}`);
+  };
+  $('calDayInfo').onclick = e => {
+    if (e.target.closest('[data-cal-abroad]')) return toggleAbroad();
+    const btn = e.target.closest('[data-day-paid]');
+    if (!btn) return;
+    // Een betaalde transactie staat op de dag van betaling: de kalender gaat mee
+    togglePaid(yr().expenses[selectedMonth].find(x => x.id === btn.dataset.dayPaid), item => { calDay = calendarDay(item, selectedYear, selectedMonth); });
+  };
   $('monthTx').onclick = $('upcomingList').onclick = e => {
     const btn = e.target.closest('[data-pay]');
     if (!btn) return;
     const [year, month, ...id] = btn.dataset.pay.split(':');
-    const item = data.years[year].expenses[month].find(x => x.id === id.join(':'));
-    item.paid = true;
-    item.paidOn = todayIso();
-    save(item.name, `Betaald, ${euro(item.amount)}`);
+    togglePaid(data.years[year].expenses[month].find(x => x.id === id.join(':')));
   };
 
   $('newPaymentBtn').onclick = () => openExpenseModal();
@@ -1757,15 +1817,16 @@
       const exp = yr().expenses[selectedMonth].find(x => x.id === id);
       return void (exp && openExpenseModal(exp));
     }
-    const { togglePaid, delExp, cell } = btn.dataset;
+    const { delExp, cell } = btn.dataset;
     if (cell) {
       if (btn.isConnected) return editCell(btn);
       // De klik bewaarde net een ander veld: de rijen zijn opnieuw getekend
       return void setTimeout(() => { const now = cellOf(cell); if (now) editCell(now); });
     }
-    const list = yr().expenses[selectedMonth], item = list.find(x => x.id === (togglePaid || delExp));
+    const list = yr().expenses[selectedMonth], item = list.find(x => x.id === (btn.dataset.togglePaid || delExp));
     if (!item) return;
-    const at = list.indexOf(item), year = selectedYear, month = selectedMonth, goal = delExp && plannedGoal(item.name);
+    if (!delExp) return togglePaid(item);
+    const at = list.indexOf(item), year = selectedYear, month = selectedMonth, goal = plannedGoal(item.name);
     if (goal) {
       const undo = [];
       dropDeposits([{ list, e: item }], undo);
@@ -1773,13 +1834,8 @@
       save(item.name, `Overgeslagen in ${lower(month)} ${year}, verdeeld over de volgende maanden`, { type: 'del', undo: undoAll(undo) });
       return;
     }
-    if (delExp) list.splice(at, 1);
-    else {
-      item.paid = !item.paid;
-      item.paidOn = item.paid ? todayIso() : null;
-    }
-    if (delExp) save(item.name, `Verwijderd uit ${lower(month)} ${year}`, { type: 'del', undo: () => { data.years[year]?.expenses[month].splice(at, 0, item); renderAll(); } });
-    else save(item.name, `${item.paid ? 'Betaald' : 'Weer te betalen'}, ${euro(item.amount)}`);
+    list.splice(at, 1);
+    save(item.name, `Verwijderd uit ${lower(month)} ${year}`, { type: 'del', undo: () => { data.years[year]?.expenses[month].splice(at, 0, item); renderAll(); } });
   };
   $('txStatus').onclick = e => {
     if (!e.target.dataset.status) return;
@@ -1897,23 +1953,29 @@
   };
 
   $('settingsTabs').onclick = e => {
-    const tab = e.target.dataset.subtab;
-    if (!tab) return;
-    pick($('settingsTabs'), b => b === e.target);
-    document.querySelectorAll('.subpanel').forEach(p => p.classList.toggle('hidden', p.id !== 'subtab-' + tab));
+    const btn = e.target.closest('[data-subtab]');
+    if (!btn) return;
+    pick($('settingsTabs'), b => b === btn);
+    document.querySelectorAll('.subpanel').forEach(p => p.classList.toggle('hidden', p.id !== 'subtab-' + btn.dataset.subtab));
+    $('page').scrollTop = 0;
+    btn.scrollIntoView({ block: 'nearest', inline: 'nearest' }); // op een telefoon schuift het menu opzij
   };
   // Een instelling bewaren; de melding toont de naam en de nieuwe waarde zoals ze op het scherm staan
   function bindSetting(id, put, title, text = v => v) {
     const el = $(id);
     el.onchange = () => { if (el.inputMode && !validInput(el.value)) { warnNumber(el.value); return renderAll(); } put(el.value); save(title || el.closest('label').querySelector('span').textContent.replace(/ \(.*\)/, ''), () => el.tagName === 'SELECT' ? el.options[el.selectedIndex].text : text(el.value)); };
   }
-  bindSetting('settingTheme', v => { data.theme = v; });
+  // Hetzelfde voor een keuze met knoppen naast elkaar
+  function bindChoice(id, put) {
+    $(id).onclick = e => { const { v } = e.target.dataset; if (v) { put(v); save($(id).getAttribute('aria-label'), e.target.textContent); } };
+  }
+  bindChoice('settingTheme', v => { data.theme = v; });
   $('settingAccent').oninput = e => { data.accent = e.target.value; applyTheme(); persist(); };
   // Tijdens het kiezen is de kleur al bewaard, dus altijd melden
   $('settingAccent').onchange = e => { data.accent = e.target.value; save('Accentkleur', 'Aangepast') || showToast('Accentkleur', 'Aangepast'); };
   document.querySelectorAll('button.swatch').forEach(b => b.onclick = () => { data.accent = b.dataset.accent; save('Accentkleur', 'Aangepast'); });
-  bindSetting('settingUpcomingFilter', v => { data.upcomingFilter = v; }, 'Komende transacties');
-  bindSetting('settingSalaryPayout', v => { data.salaryPayout = v; });
+  bindChoice('settingUpcomingFilter', v => { data.upcomingFilter = v; });
+  bindChoice('settingSalaryPayout', v => { data.salaryPayout = v; });
   bindSetting('settingSalaryDay', v => { data.salaryDay = Math.min(31, Math.max(1, parseInt(v, 10) || 1)); }, 'Betaaldag loon', v => `Dag ${v} van de maand`);
   bindSetting('settingMarital', v => { data.law.marital = v; });
   bindSetting('settingEcoMonth', v => { data.bonusMonths.ecocheques = Number(v); });
@@ -1932,13 +1994,13 @@
   }
   // Voegt het volgende jaar toe op basis van het jaar from
   function addYear(from, make, text) {
-    const next = Math.max(...allYears()) + 1, year = make(next, from);
+    const next = Math.max(...allYears()) + 1, year = make(next, from), back = selectedYear;
     carryOver(from, year);
     data.years[next] = year;
     // Spaardoelen die doorlopen: de stortingen van het nieuwe jaar
     data.goals.forEach(g => addDeposits(g, goalPlan(g).filter(x => Math.floor(x.at / 12) === next && !deposits(g.tx).some(d => d.at === x.at)), []));
     selectedYear = next;
-    save(`Jaar ${next}`, text);
+    save(`Jaar ${next}`, text, { undo: () => { delete data.years[next]; if (selectedYear === next) selectedYear = back; renderAll(); } });
   }
   $('addYearBtn').onclick = () => addYear(data.years[Math.max(...allYears())], (next, last) => {
     const year = newYear(next, data.defaults), december = last.months[11];
@@ -1948,7 +2010,7 @@
     Object.keys(BONUS_AMOUNTS).forEach(k => { year.bonuses[k] = last.bonuses[k]; });
     return year;
   }, 'Toegevoegd');
-  $('duplicateYearBtn').onclick = () => addYear(yr(), (next, from) => {
+  const copyYear = from => addYear(from, (next, from) => {
     const copy = structuredClone(from);
     copy.year = next;
     copy.januaryPay = null;
@@ -1959,7 +2021,11 @@
     copy.expenses.flat().forEach(e => Object.assign(e, { id: newId(), paid: false, paidOn: null }));
     return copy;
   }, 'Gedupliceerd');
-  $('deleteYearBtn').onclick = () => { $('deleteYearTargetLabel').textContent = $('deleteYearSelect').value; openModal('deleteYearModal'); };
+  $('yearList').onclick = e => {
+    const { copyYear: copy, delYear: del } = e.target.closest('button')?.dataset || {};
+    if (copy) copyYear(data.years[copy]);
+    if (del) { $('deleteYearTargetLabel').textContent = del; openModal('deleteYearModal'); }
+  };
   $('deleteYearConfirm').onclick = () => {
     const year = Number($('deleteYearTargetLabel').textContent);
     if (allYears().length <= 1 || !data.years[year]) return closeModals();
@@ -1974,31 +2040,42 @@
     save(`Jaar ${year}`, 'Verwijderd', { type: 'del' });
   };
 
-  $('addExpenseNameBtn').onclick = () => {
+  $('addNameForm').onsubmit = e => {
+    e.preventDefault();
     const name = $('newExpenseNameInput').value.trim();
     if (!name) return;
-    if (findName(name)) return warn(name, 'Deze naam bestaat al');
-    setCategory(name, $('newNameCat').value);
+    if (findName(name)) return warn(name, `Deze naam bestaat al in ${categoryOf(name)}`);
+    setCategory(name, catOpen);
     $('newExpenseNameInput').value = '';
     save(name, `Toegevoegd aan ${categoryOf(name)}`);
   };
-  $('addCatBtn').onclick = () => {
+  $('addCatForm').onsubmit = e => {
+    e.preventDefault();
     const name = $('newCatInput').value.trim();
     if (!name) return;
     if (data.catList.some(c => key(c) === key(name))) return warn(name, 'Deze categorie bestaat al');
     data.catList.splice(data.catList.indexOf('Overig'), 0, name);
     $('newCatInput').value = '';
+    catOpen = name;
     save(name, 'Categorie toegevoegd');
   };
-  const catList = $('settingsExpenseNamesList');
-  catList.onclick = e => {
-    const picker = e.target.closest('[data-cat-icon]');
-    if (picker) {
+  const catPanel = $('subtab-expenseNames');
+  // Een titel die nog open staat eerst bewaren: dan wordt de lijst vervangen, en dat mag niet voor de klik er is
+  catPanel.onmousedown = e => { if (e.target.closest('#catNav button, #catDetail button')) e.preventDefault(); };
+  catPanel.onclick = e => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    if (document.activeElement.matches('.cat-title')) document.activeElement.blur();
+    if (btn.dataset.cat) {
+      catOpen = CATS[btn.dataset.cat];
+      return keepFocus(renderCats);
+    }
+    if (btn.dataset.catIcon) {
+      const picker = catPanel.querySelector('[data-cat-icon]'), cat = catOpen;
       if (openMenu?.trigger === picker) return closeMenu();
-      const cat = CATS[picker.dataset.catIcon];
       return showMenu(picker, Object.entries(CAT_ICONS).map(([k, [text]]) => ({ value: k, text, icon: k, selected: k === iconOf(cat) })), k => { setIcon(cat, k); save(cat, `Icoon: ${CAT_ICONS[k][0]}`); });
     }
-    const btn = e.target.closest('button'), item = btn && data.catalog[btn.dataset.renameIdx ?? btn.dataset.removeNameIdx];
+    const item = data.catalog[btn.dataset.renameIdx ?? btn.dataset.removeNameIdx];
     if (!item) return;
     if (btn.dataset.renameIdx) {
       renameTarget = item.name;
@@ -2020,7 +2097,7 @@
     closeModals();
     save(next, `Hernoemd, was ${before}`);
   };
-  catList.addEventListener('change', e => {
+  catPanel.addEventListener('change', e => {
     const from = CATS[e.target.dataset.catName], to = e.target.value.trim();
     if (!to || data.catList.some(c => key(c) === key(to) && c !== from)) {
       renderAll();
@@ -2030,33 +2107,34 @@
     const icon = iconOf(from);
     delete data.catIcons[from];
     setIcon(to, icon);
+    catOpen = to;
     data.catList[data.catList.indexOf(from)] = to;
     save(to, `Categorie hernoemd, was ${from}`);
   });
   let dragIdx = null;
-  const markDrop = card => catList.querySelectorAll('.cat-card').forEach(c => c.classList.toggle('over', c === card));
-  catList.addEventListener('dragstart', e => {
+  const markDrop = cat => $('catNav').querySelectorAll('button').forEach(b => b.classList.toggle('over', b === cat));
+  catPanel.addEventListener('dragstart', e => {
     const li = e.target.closest('[data-drag-idx]');
     if (!li) return;
     dragIdx = Number(li.dataset.dragIdx);
     e.dataTransfer?.setData('text/plain', '');
   });
-  catList.addEventListener('dragover', e => {
-    const card = e.target.closest('[data-drop-cat]');
-    if (!card || dragIdx === null) return;
+  catPanel.addEventListener('dragover', e => {
+    const cat = e.target.closest('[data-cat]');
+    if (!cat || dragIdx === null) return;
     e.preventDefault();
-    markDrop(card);
+    markDrop(cat);
   });
-  catList.addEventListener('drop', e => {
-    const card = e.target.closest('[data-drop-cat]');
-    if (!card || dragIdx === null) return;
+  catPanel.addEventListener('drop', e => {
+    const cat = e.target.closest('[data-cat]');
+    if (!cat || dragIdx === null) return;
     e.preventDefault();
     const item = data.catalog[dragIdx];
-    item.category = CATS[card.dataset.dropCat];
+    item.category = CATS[cat.dataset.cat];
     dragIdx = null;
     save(item.name, `Verplaatst naar ${item.category}`);
   });
-  catList.addEventListener('dragend', () => { dragIdx = null; markDrop(null); });
+  catPanel.addEventListener('dragend', () => { dragIdx = null; markDrop(null); });
 
   $('importJsonBtn').onclick = loadFile;
   $('exportJsonBtn').onclick = saveFile;

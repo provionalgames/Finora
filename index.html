@@ -6,7 +6,7 @@
   <title>Finora</title>
   <meta name="description" content="Persoonlijke loon- en budgetplanner voor bedienden (PC 200)">
   <link rel="icon" id="favicon" type="image/svg+xml" href="icons/favicon.svg?v=2">
-  <link rel="stylesheet" href="css/styles.css?v=88">
+  <link rel="stylesheet" href="css/styles.css?v=95">
 </head>
 <body>
   <header class="topbar">
@@ -28,7 +28,11 @@
   <div id="page">
   <div class="page-head">
     <h1 id="pageTitle">Jaaroverzicht</h1>
-    <div id="yearControl"><select id="globalYear" class="fit" aria-label="Jaar"></select></div>
+    <div id="yearControl" role="group" aria-label="Jaar">
+      <button type="button" id="prevYear"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button type="button" id="yearBtn" aria-haspopup="listbox" aria-expanded="false" title="Kies een jaar"></button>
+      <button type="button" id="nextYear"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
     <nav id="monthStrip" aria-label="Kies een maand"></nav>
   </div>
 
@@ -128,105 +132,81 @@
 
     <!-- INSTELLINGEN -->
     <section id="settingsPanel" class="tabpanel hidden">
-      <div class="seg" id="settingsTabs" aria-label="Instellingen menu">
-        <button type="button" class="on" data-subtab="defaults">Weergave</button>
-        <button type="button" data-subtab="expenseNames">Categorieën</button>
-        <button type="button" data-subtab="years">Jaren</button>
-        <button type="button" data-subtab="belgianLaw">Loon &amp; profiel</button>
-        <button type="button" data-subtab="limits">Tarieven per jaar</button>
-        <button type="button" data-subtab="data">Back-up</button>
-      </div>
+      <!-- Menu links; de regel onder elke naam toont wat er nu ingesteld is -->
+      <nav id="settingsTabs" aria-label="Instellingen menu">
+        <button type="button" class="on" aria-pressed="true" data-subtab="defaults"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.5-4-8-9-8ZM7.5 12h.01M9.5 8h.01M14.5 8h.01"/></svg><span><b>Weergave</b><small></small></span></button>
+        <button type="button" aria-pressed="false" data-subtab="expenseNames"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h9l9 9-9 9-9-9ZM7.5 7.5h.01"/></svg><span><b>Categorieën</b><small></small></span></button>
+        <button type="button" aria-pressed="false" data-subtab="belgianLaw"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg><span><b>Loon en profiel</b><small></small></span></button>
+        <button type="button" aria-pressed="false" data-subtab="years"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span><b>Jaren</b><small></small></span></button>
+        <button type="button" aria-pressed="false" data-subtab="limits"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5L5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/></svg><span><b>Tarieven</b><small></small></span></button>
+        <button type="button" aria-pressed="false" data-subtab="data"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg><span><b>Back-up</b><small>Bestand opslaan of laden</small></span></button>
+      </nav>
 
-      <div id="subtab-defaults" class="subpanel two">
-        <div class="card">
-          <h2>Weergave</h2>
-          <p class="note">Thema en kleur van Finora</p>
-          <div class="input-rows wide">
-            <label><span>Thema</span><select id="settingTheme"><option value="light">Licht</option><option value="dark">Donker</option></select></label>
-            <div class="row"><span>Accentkleur</span>
-              <div class="accent-row">
-                <button type="button" class="swatch" style="background:#167c63" data-accent="#167c63" aria-label="Groen"></button>
-                <button type="button" class="swatch" style="background:#2563eb" data-accent="#2563eb" aria-label="Blauw"></button>
-                <button type="button" class="swatch" style="background:#7c3aed" data-accent="#7c3aed" aria-label="Paars"></button>
-                <button type="button" class="swatch" style="background:#c2410c" data-accent="#c2410c" aria-label="Oranje"></button>
-                <input id="settingAccent" type="color" class="swatch" title="Eigen kleur" aria-label="Eigen accentkleur">
-              </div>
-            </div>
+      <div id="subtab-defaults" class="subpanel card">
+        <h2>Weergave</h2>
+        <div class="set"><div><span>Thema</span></div><div class="seg" id="settingTheme" role="group" aria-label="Thema"><button type="button" data-v="light">Licht</button><button type="button" data-v="dark">Donker</button></div></div>
+        <div class="set"><div><span>Accentkleur</span><small>Voor knoppen, grafieken en het logo</small></div>
+          <div class="accent-row">
+            <button type="button" class="swatch" style="background:#167c63" data-accent="#167c63" title="Groen" aria-label="Groen"></button>
+            <button type="button" class="swatch" style="background:#2563eb" data-accent="#2563eb" title="Blauw" aria-label="Blauw"></button>
+            <button type="button" class="swatch" style="background:#7c3aed" data-accent="#7c3aed" title="Paars" aria-label="Paars"></button>
+            <button type="button" class="swatch" style="background:#c2410c" data-accent="#c2410c" title="Oranje" aria-label="Oranje"></button>
+            <input id="settingAccent" type="color" class="swatch" title="Eigen kleur" aria-label="Eigen accentkleur">
           </div>
         </div>
-        <div class="card">
-          <h2>Komende transacties</h2>
-          <p class="note">Welke transacties je in het jaaroverzicht ziet</p>
-          <div class="input-rows wide"><label><span>Periode</span><select id="settingUpcomingFilter"><option value="day">Vandaag</option><option value="week">Komende 7 dagen</option><option value="month">Huidige maand</option></select></label></div>
-        </div>
+        <div class="set"><div><span>Komende transacties</span><small>Welke transacties je in Jaaroverzicht ziet</small></div><div class="seg" id="settingUpcomingFilter" role="group" aria-label="Komende transacties"><button type="button" data-v="day">Vandaag</button><button type="button" data-v="week">7 dagen</button><button type="button" data-v="month">Maand</button></div></div>
       </div>
 
       <div id="subtab-expenseNames" class="subpanel card hidden">
-        <h2>Categorieën en namen</h2>
-        <p class="note">Sleep een naam naar een andere categorie. Klik op een titel om de categorie te hernoemen, of op het icoon om een ander te kiezen.</p>
-        <div class="adders">
-          <div class="adder"><input id="newExpenseNameInput" class="field" placeholder="Nieuwe transactienaam" aria-label="Nieuwe transactienaam"><select id="newNameCat" class="fit" aria-label="Categorie"></select><button type="button" class="btn soft" id="addExpenseNameBtn">Toevoegen</button></div>
-          <div class="adder"><input id="newCatInput" class="field" placeholder="Nieuwe categorie" aria-label="Nieuwe categorie"><button type="button" class="btn soft" id="addCatBtn">Toevoegen</button></div>
-        </div>
-        <div id="settingsExpenseNamesList"></div>
-      </div>
-
-      <div id="subtab-years" class="subpanel two hidden">
-        <div class="card">
-          <h2>Jaar toevoegen</h2>
-          <p class="note">Volgend jaar start met je loon van december, geïndexeerd als het percentage bekend is, en zonder transacties. Dupliceren kopieert het gekozen jaar met transacties.</p>
-          <div class="actions"><button type="button" class="btn soft" id="addYearBtn">+ Volgend jaar</button><button type="button" class="btn plain" id="duplicateYearBtn">Dupliceer jaar</button></div>
-        </div>
-        <div class="card">
-          <h2>Jaar verwijderen</h2>
-          <p class="note">Verwijdert alle maanden, loongegevens en transacties van dat jaar.</p>
-          <div class="actions"><select id="deleteYearSelect" class="fit" aria-label="Te verwijderen jaar"></select><button type="button" class="btn danger" id="deleteYearBtn">Verwijder jaar</button></div>
+        <h2>Categorieën</h2>
+        <p class="note">Klik op het icoon of de titel om die te wijzigen. Sleep een naam naar een andere categorie om ze te verplaatsen.</p>
+        <div class="cat-split">
+          <div>
+            <div id="catNav" role="group" aria-label="Categorieën"></div>
+            <form class="adder" id="addCatForm"><input id="newCatInput" class="field" placeholder="Nieuwe categorie" aria-label="Nieuwe categorie"><button class="btn soft">Toevoegen</button></form>
+          </div>
+          <div>
+            <div id="catDetail"></div>
+            <form class="adder" id="addNameForm"><input id="newExpenseNameInput" class="field"><button class="btn soft">Toevoegen</button></form>
+          </div>
         </div>
       </div>
 
-      <div id="subtab-belgianLaw" class="subpanel two three hidden">
-        <div class="card">
-          <h2>Gezin</h2>
-          <p class="note">Bepaalt je bedrijfsvoorheffing</p>
-          <div class="input-rows wide">
-            <label><span>Burgerlijke staat</span><select id="settingMarital"><option value="single">Alleenstaand</option><option value="married">Gehuwd of samenwonend, partner met inkomen</option><option value="mono">Gehuwd of samenwonend, partner zonder inkomen</option></select></label>
-            <label><span>Kinderen ten laste</span><input id="settingDependents" class="field" inputmode="numeric"></label>
-          </div>
-          <p class="note settings-hint">Vul alleen kinderen in die fiscaal bij jou ten laste zijn. Een kind met een handicap telt dubbel.</p>
-        </div>
-        <div class="card">
-          <h2>Loon en verlof</h2>
-          <p class="note">Wanneer je loon komt en hoeveel verlof je hebt</p>
-          <div class="input-rows wide">
-            <label><span>Betaaldag loon</span><select id="settingSalaryPayout"><option value="day">Vaste dag</option><option value="first">Eerste werkdag</option></select></label>
-            <label id="salaryDayWrap"><span>Vaste dag (1–31)</span><input id="settingSalaryDay" class="field" inputmode="numeric"></label>
-            <label id="januaryPayWrap"><span id="januaryPayLabel">Loon ontvangen in januari (€)</span><input id="settingJanuaryPay" class="field" inputmode="decimal"></label>
-            <label><span id="holidayCapLabel">Vakantieplafond (uren)</span><input id="settingHolidayCap" class="field" inputmode="decimal"></label>
-          </div>
-        </div>
-        <div class="card">
-          <h2>Extra's</h2>
-          <p class="note">In welke maand je ze krijgt, voor alle jaren</p>
-          <div class="input-rows wide">
-            <label><span>Ecocheques</span><select id="settingEcoMonth"></select></label>
-            <label><span>Jaarlijkse premie</span><select id="settingPremiumMonth"></select></label>
-          </div>
-          <p class="note settings-hint">De bedragen pas je aan in Activiteit &amp; loon, in de gekozen maand.</p>
-        </div>
+      <div id="subtab-belgianLaw" class="subpanel card hidden">
+        <h2>Loon en profiel</h2>
+        <h3>Gezin</h3>
+        <label class="set wide"><div><span>Burgerlijke staat</span><small>Bepaalt je bedrijfsvoorheffing</small></div><select id="settingMarital"><option value="single">Alleenstaand</option><option value="married">Gehuwd of samenwonend, partner met inkomen</option><option value="mono">Gehuwd of samenwonend, partner zonder inkomen</option></select></label>
+        <label class="set"><div><span>Kinderen ten laste</span><small>Alleen kinderen die fiscaal bij jou ten laste zijn. Een kind met een handicap telt dubbel.</small></div><input id="settingDependents" class="field" inputmode="numeric"></label>
+        <h3>Loon en verlof</h3>
+        <div class="set"><div><span>Betaaldag loon</span></div><div class="seg" id="settingSalaryPayout" role="group" aria-label="Betaaldag loon"><button type="button" data-v="day">Vaste dag</button><button type="button" data-v="first">Eerste werkdag</button></div></div>
+        <label class="set" id="salaryDayWrap"><div><span>Dag van de maand</span><small>Van 1 tot 31</small></div><input id="settingSalaryDay" class="field" inputmode="numeric"></label>
+        <label class="set" id="januaryPayWrap"><div><span id="januaryPayLabel"></span><small id="januaryPayNote"></small></div><input id="settingJanuaryPay" class="field" inputmode="decimal"></label>
+        <label class="set"><div><span id="holidayCapLabel"></span><small>In uren</small></div><input id="settingHolidayCap" class="field" inputmode="decimal"></label>
+        <h3>Extra's</h3>
+        <p class="note">De maand waarin je ze krijgt, voor alle jaren. De bedragen pas je aan in Activiteit &amp; loon.</p>
+        <label class="set"><div><span>Ecocheques</span></div><select id="settingEcoMonth"></select></label>
+        <label class="set"><div><span>Jaarlijkse premie</span></div><select id="settingPremiumMonth"></select></label>
       </div>
 
-      <div id="subtab-limits" class="subpanel hidden">
-        <div class="card rate-top"><label><span>Jaar</span><select id="limitYear"></select></label>
-          <div id="rateStatus"></div>
-          <button type="button" class="btn soft" id="rateEditBtn">Bewerken</button></div>
+      <div id="subtab-years" class="subpanel card hidden">
+        <h2>Jaren</h2>
+        <div id="yearList"></div>
+        <div class="set"><div><span>Nieuw jaar</span><small>Start met je loon van december, geïndexeerd als het percentage bekend is, en zonder transacties</small></div><button type="button" class="btn soft" id="addYearBtn"></button></div>
+      </div>
+
+      <div id="subtab-limits" class="subpanel card hidden">
+        <h2>Tarieven</h2>
+        <div class="rate-top"><div class="seg" id="limitYear" role="group" aria-label="Jaar"></div><b id="rateState"></b><button type="button" class="btn" id="rateEditBtn"></button></div>
+        <div id="rateStatus"></div>
         <div id="yearPrep"></div>
         <div id="limitCards"></div>
       </div>
 
       <div id="subtab-data" class="subpanel card hidden">
         <h2>Back-up</h2>
-        <p class="note">Je gegevens worden automatisch bewaard in deze browser. Een back-up is een JSON-bestand om je gegevens op een ander apparaat of in een andere browser te zetten. Een back-up laden vervangt de gegevens in deze browser.</p>
-        <div class="actions"><button type="button" class="btn primary" id="exportJsonBtn">Back-up opslaan</button><button type="button" class="btn plain" id="importJsonBtn">Back-up laden</button></div>
+        <p class="note">Je gegevens worden automatisch bewaard in deze browser. Met een back-up zet je ze op een ander apparaat of in een andere browser.</p>
+        <div class="set"><div><span>Back-up opslaan</span><small>Een JSON-bestand met al je gegevens</small></div><button type="button" class="btn primary" id="exportJsonBtn">Opslaan</button></div>
+        <div class="set"><div><span>Back-up laden</span><small>Vervangt de gegevens in deze browser</small></div><button type="button" class="btn plain" id="importJsonBtn">Laden</button></div>
       </div>
     </section>
   </main>
@@ -294,6 +274,6 @@
     </div>
   </div>
 
-  <script src="js/app.js?v=76"></script>
+  <script src="js/app.js?v=81"></script>
 </body>
 </html>

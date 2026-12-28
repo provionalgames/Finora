@@ -43,8 +43,8 @@ icons/favicon.svg
 The official withholding-tax brackets, special-contribution scales and child tables are in `js/app.js`:
 `YEAR_LIMITS` (per year), `DEFAULT_BBSZ`, `EXTRA_RATES` and `PC200_INDEX`.
 To add a new year, add an entry to `YEAR_LIMITS`; until then the app copies the previous year and marks it as "nog controleren".
-Rates can also be edited in the app under *Instellingen → Tarieven per jaar → Bewerken*.
-The months in which eco vouchers and the yearly premium are paid are set under *Instellingen → Loon & profiel*.
+Rates can also be edited in the app under *Instellingen → Tarieven → Bewerken*.
+The months in which eco vouchers and the yearly premium are paid are set under *Instellingen → Loon en profiel*.
 
 The payroll figures are estimates, not a payslip.
 
