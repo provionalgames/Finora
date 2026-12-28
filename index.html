@@ -7,7 +7,7 @@
   <meta name="description" content="Persoonlijke loon- en budgetplanner voor bedienden (PC 200)">
   <link rel="icon" id="favicon" type="image/svg+xml" href="icons/favicon.svg?v=2">
   <script async src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js" integrity="sha384-dug+JxfBvklEQdJ4AYuBBAIScUz0bVN73xpy273gcAwHjb3qI0fXmuYNaNfdyYJG" crossorigin="anonymous"></script>
-  <link rel="stylesheet" href="css/styles.css?v=56">
+  <link rel="stylesheet" href="css/styles.css?v=60">
 </head>
 <body>
   <header class="topbar">
@@ -151,12 +151,14 @@
     <section id="savingsPanel" class="tabpanel hidden">
       <div class="stack">
         <div class="card save-hero" id="saveKpis"></div>
-        <details class="card rate-card new-goal"><summary><span><h2 id="goalSummary">Nieuw spaardoel</h2><span class="note">Kies een doelbedrag en eventueel een streefmaand</span></span></summary>
+        <details class="card rate-card new-goal"><summary><span><h2 id="goalSummary">Nieuw spaardoel</h2><span class="note">De stortingen komen vanzelf in Transacties en Jaaroverzicht</span></span></summary>
           <form id="goalForm" class="fields">
             <label><span>Naam</span><input id="gName" class="field" required></label>
             <label><span>Doelbedrag (€)</span><input id="gTarget" class="field" inputmode="decimal" required></label>
             <label><span>Al gespaard (€)</span><input id="gStart" class="field" inputmode="decimal"></label>
             <label><span>Streefmaand</span><select id="gDate"></select></label>
+            <label><span>Per maand (€)</span><input id="gMonthly" class="field" inputmode="decimal" placeholder="Automatisch"></label>
+            <p class="note" id="goalPlanText"></p>
             <div class="actions"><button class="btn primary" id="goalSubmit">Doel toevoegen</button><button type="button" class="btn plain hidden" id="goalCancel">Annuleren</button></div>
           </form>
         </details>
@@ -324,6 +326,15 @@
     </div>
   </div>
 
+  <!-- VERWIJDER SPAARDOEL -->
+  <div id="deleteGoalModal" class="modalbg hidden">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="deleteGoalHeading">
+      <h2 id="deleteGoalHeading">Spaardoel verwijderen</h2>
+      <p class="note" id="deleteGoalText"></p>
+      <div class="buttons"><button type="button" class="btn plain" data-close>Annuleren</button><button type="button" class="btn soft" id="deleteGoalKeep">Betaalde houden</button><button type="button" class="btn danger" id="deleteGoalAll">Alles verwijderen</button></div>
+    </div>
+  </div>
+
   <!-- HERNOEM -->
   <div id="renameNameModal" class="modalbg hidden">
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="renameHeading">
@@ -333,6 +344,6 @@
     </div>
   </div>
 
-  <script src="js/app.js?v=46"></script>
+  <script src="js/app.js?v=48"></script>
 </body>
 </html>

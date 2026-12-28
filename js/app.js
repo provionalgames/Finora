@@ -247,7 +247,7 @@
     d.catalog.filter(c => c.category === OLD_SHOPPING).forEach(c => { c.category = guessCategory(c.name) === 'Verzorging' ? 'Verzorging' : 'Winkelen'; });
     if (Array.isArray(d.catList)) d.catList = [...new Set([...d.catList.filter(Boolean).flatMap(c => c === OLD_SHOPPING ? ['Winkelen', 'Verzorging'] : [c]), 'Overig'])];
     if (!d.goals && d.savingsGoal) d.goals = [{ id: 'g1', name: 'Spaardoel', tx: 'Sparen - Spaardoel', target: d.savingsGoal, start: 0 }];
-    d.goals = (Array.isArray(d.goals) ? d.goals : []).filter(g => g && g.name && num(g.target) > 0).map((g, i) => ({ id: 'g' + i, ...g, tx: g.tx || 'Sparen - ' + g.name, target: num(g.target), start: num(g.start) }));
+    d.goals = (Array.isArray(d.goals) ? d.goals : []).filter(g => g && g.name && num(g.target) > 0).map((g, i) => ({ id: 'g' + i, ...g, tx: g.tx || 'Sparen - ' + g.name, target: num(g.target), start: num(g.start), monthly: num(g.monthly), skip: (Array.isArray(g.skip) ? g.skip : []).filter(Number.isInteger) }));
     delete d.limits; delete d.savingsGoal; delete d.budgets; delete d.categories; delete d.expenseNames;
     return d;
   }
@@ -585,19 +585,29 @@
     let left = (Math.atan2(x, -y) / (2 * Math.PI) + 1) % 1 * shares.reduce((t, [, v]) => t + v, 0);
     return shares.findIndex(([, v]) => v > 0 && (left -= v) < 0);
   }
+  // Wat van het nettoloon van een jaar al betaald is: het loon komt een maand later, ecocheques en jaarlijkse premie in de maand zelf
+  function receivedNet(y) {
+    const now = new Date(), due = (year, m) => new Date(year, m, salaryDayOf(year, m)) <= now;
+    return round2(y.months.reduce((t, month, i) => {
+      const s = monthSalary(month, i, y), direct = s.ecocheques + s.premiumNet;
+      return t + (due(y.year, i) ? direct : 0) + (due(y.year + (i === 11 ? 1 : 0), (i + 1) % 12) ? s.net - direct : 0);
+    }, 0));
+  }
   function renderSummary() {
     const y = yr(), all = y.expenses.flat(), costs = all.filter(e => categoryOf(e.name) !== 'Sparen');
     const totalNet = y.months.reduce((t, m, i) => t + monthSalary(m, i, y).net, 0);
     const holidayUsed = y.months.reduce((t, m) => t + (Number(m.activity.holidayHours) || 0), 0);
     const spent = total(costs), saved = total(all) - spent, out = spent + saved, left = totalNet - out;
-    const costsOpen = total(costs.filter(e => !e.paid));
+    const costsOpen = total(costs.filter(e => !e.paid)), savedOpen = total(all.filter(e => !e.paid)) - costsOpen, received = receivedNet(y);
     const cap = Number(y.vacation.cap) || 152;
     const cats = CATS.filter(c => c !== 'Sparen').map(c => [c, total(costs.filter(e => categoryOf(e.name) === c))]).sort((a, b) => b[1] - a[1]);
     const sums = y.expenses.map(total), peak = sums.indexOf(Math.max(...sums));
     const pct = v => totalNet > 0 ? Math.max(0, Math.min(100, v / totalNet * 100)) : 0;
     // Van inkomen naar over: elke balk begint links en toont het aandeel in het nettoloon
-    const step = (label, amount, v, color, cls = '') => `<div class="${cls}"><span>${label}</span><i class="track" aria-hidden="true">${pct(v) ? `<i style="width:${pct(v)}%;background:var(${color})"></i>` : ''}</i><small>${totalNet > 0 ? Math.round(v / totalNet * 100) : 0}%</small><b>${amount}</b></div>`;
-    const steps = [['Betaald', spent - costsOpen, '--paid'], ['Te betalen', costsOpen, '--open'], ['Sparen', saved, '--save']].map(([label, v, color]) => step(label, `${v ? '− ' : ''}${euro(v)}`, v, color)).join('');
+    // Met done en note: het deel dat al binnen of gestort is in de volle kleur, het verwachte deel lichter
+    const step = (label, amount, v, color, cls = '', done = v, note = '') => `<div class="${cls}"><span>${label}</span><i class="track" aria-hidden="true">${pct(v) ? `<i class="${done < v ? 'expected' : ''}" style="width:${pct(v)}%;background:var(${color})"></i>` : ''}${done < v && pct(done) ? `<i style="width:${pct(done)}%;background:var(${color})"></i>` : ''}</i><small>${totalNet > 0 ? Math.round(v / totalNet * 100) : 0}%</small><b>${amount}</b>${note ? `<em>${note}</em>` : ''}</div>`;
+    const split = (done, open, word) => `${euro(done)} ${word}${open > 0.004 ? `, ${euro(open)} verwacht` : ''}`;
+    const steps = [['Betaald', spent - costsOpen, '--paid'], ['Te betalen', costsOpen, '--open'], ['Sparen', saved, '--save', saved - savedOpen, saved ? split(saved - savedOpen, savedOpen, 'gestort') : '']].map(([label, v, color, done, note]) => step(label, `${v ? '− ' : ''}${euro(v)}`, v, color, '', done, note)).join('');
     const fact = (label, value, sub) => `<div><span>${label}</span><strong>${value}</strong><small>${sub}</small></div>`;
     const where = [...cats, ['Sparen', saved]], outPct = v => v / (out || 1) * 100;
     shares = where;
@@ -606,7 +616,7 @@
       <div class="card">
         <div class="head"><div><h2>Over in ${selectedYear}</h2><p class="note">Gemiddeld ${euro(left / 12)} per maand</p></div><div class="num"><p class="big ${left < 0 ? 'neg' : ''}">${euro(left)}</p><p class="note">${left < 0 ? 'meer uitgegeven dan je inkomen' : `${Math.round(pct(left))}% van je inkomen`}</p></div></div>
         <div class="flow">
-          ${step('Netto inkomen', euro(totalNet), totalNet, '--net')}
+          ${step('Netto inkomen', euro(totalNet), totalNet, '--net', '', received, totalNet > 0 ? split(received, totalNet - received, 'ontvangen') : '')}
           ${steps}
           ${step('Over', euro(left), left, '--flow-left', left < 0 ? 'rest neg' : 'rest')}
         </div>
@@ -1088,6 +1098,85 @@
 
   /* ---------- Spaardoelen ---------- */
   const goalDate = d => `${lower(Number(d.slice(5)) - 1)} ${d.slice(0, 4)}`;
+  // Alle stortingen van een doel, in volgorde: { list, at, e }, met at = jaar * 12 + maand
+  const deposits = tx => allYears().flatMap(y => data.years[y].expenses.flatMap((list, m) => list.filter(e => key(e.name) === key(tx)).map(e => ({ list, at: y * 12 + m, e }))));
+  const atLabel = at => `${lower(at % 12)} ${Math.floor(at / 12)}`;
+  // Wat er per maand gestort moet worden, vanaf nu: [{ at, amount }]. Leeg zonder streefmaand of bedrag per maand.
+  // g.skip = overgeslagen maanden; wat daar niet gestort is, komt bij de maanden die nog volgen
+  function goalPlan(g) {
+    const now = new Date(), first = now.getFullYear() * 12 + now.getMonth(), paid = deposits(g.tx).filter(d => d.e.paid), skip = g.skip || [];
+    const taken = at => skip.includes(at) || paid.some(d => d.at === at);
+    let left = round2(g.target - g.start - total(paid.map(d => d.e))), last = first + 599;
+    if (left <= 0 || (!g.date && !g.monthly)) return [];
+    if (g.date) { const [y, m] = g.date.split('-').map(Number); last = Math.max(first, y * 12 + m - 1); }
+    let months = Array.from({ length: last - first + 1 }, (_, i) => first + i).filter(at => !taken(at));
+    if (!months.length) { do last++; while (taken(last)); months = [last]; }
+    const cents = v => Math.ceil(v * 100 - 1e-6) / 100, even = cents(left / months.length), plan = [];
+    const step = !g.monthly ? even : g.date && skip.length ? Math.max(g.monthly, Math.min(even, cents(g.monthly * (1 + skip.length / months.length)))) : g.monthly;
+    for (const at of months) {
+      if (left <= 0) break;
+      const amount = Math.min(step, left);
+      plan.push({ at, amount });
+      left = round2(left - amount);
+    }
+    return plan;
+  }
+  function addDeposits(g, plan, undo) {
+    const now = new Date(), today = now.getFullYear() * 12 + now.getMonth();
+    plan.forEach(({ at, amount }) => {
+      const list = data.years[Math.floor(at / 12)]?.expenses[at % 12];
+      if (!list) return;
+      const item = { id: newId(), name: g.tx, amount, freq: 'monthly', dueDay: at === today ? now.getDate() : 1, paid: false, paidDay: null, every: false };
+      list.push(item);
+      undo.push(() => { const i = list.indexOf(item); if (i >= 0) list.splice(i, 1); });
+    });
+  }
+  function dropDeposits(items, undo) {
+    items.forEach(({ list, e }) => { const i = list.indexOf(e); list.splice(i, 1); undo.push(() => list.splice(i, 0, e)); });
+  }
+  // Vervangt de geplande stortingen; wat betaald is, blijft staan
+  function replan(g, undo) {
+    dropDeposits(deposits(g.tx).filter(d => !d.e.paid), undo);
+    setCategory(g.tx, 'Sparen');
+    addDeposits(g, goalPlan(g), undo);
+  }
+  // Een maand overslaan: het bedrag wordt verdeeld over de maanden die nog volgen
+  function skipMonths(g, months, undo) {
+    const before = g.skip || [];
+    g.skip = [...new Set([...before, ...months])];
+    undo.push(() => { g.skip = before; });
+    replan(g, undo);
+  }
+  const plannedGoal = name => data.goals.find(g => (g.date || g.monthly) && key(g.tx) === key(name));
+  // Bij het openen: niet gestorte maanden die voorbij zijn verdelen, en doelen zonder stortingen inplannen
+  function syncGoals() {
+    const now = new Date(), today = now.getFullYear() * 12 + now.getMonth();
+    data.goals.filter(g => g.date || g.monthly).forEach(g => {
+      const open = deposits(g.tx).filter(d => !d.e.paid), late = open.filter(d => d.at < today).map(d => d.at);
+      if (!late.length && (open.length || !goalPlan(g).some(x => data.years[Math.floor(x.at / 12)]))) return;
+      const undo = [];
+      skipMonths(g, late, undo);
+      const count = deposits(g.tx).filter(d => !d.e.paid).length;
+      save(g.name, late.length ? `Niet gestort in ${late.map(atLabel).join(', ')}, verdeeld over de volgende maanden` : `${countText(count)} gepland`, { type: 'info', undo: undoAll(undo) });
+    });
+  }
+  const undoAll = undo => () => { undo.reverse().forEach(f => f()); undo.length = 0; renderAll(); };
+  const countText = n => `${n} ${n === 1 ? 'storting' : 'stortingen'}`;
+  function planText(g) {
+    const plan = goalPlan(g), end = plan[plan.length - 1];
+    if (!plan.length) return g.target > 0 && g.start >= g.target ? 'Het doelbedrag is al gespaard, er worden geen stortingen gepland.' : 'Kies een streefmaand of een bedrag per maand, dan komen de stortingen in Transacties en Jaaroverzicht.';
+    const short = round2(goalLeft(g) - plan.reduce((t, x) => t + x.amount, 0)), missing = plan.map(x => Math.floor(x.at / 12)).find(y => !data.years[y]);
+    return `${countText(plan.length)} van ${euro(plan[0].amount)}${plan.length > 1 ? ` per maand, ${atLabel(plan[0].at)} tot ${atLabel(end.at)}` : ` in ${atLabel(end.at)}`}.${short > 0 ? ` Dat is ${euro(short)} te weinig voor je doel.` : ''}${missing ? ` De stortingen van ${missing} komen erbij als je dat jaar toevoegt.` : ''}`;
+  }
+  const goalLeft = g => Math.max(0, round2(g.target - g.start - total(deposits(g.tx).map(d => d.e).filter(e => e.paid))));
+  function readGoal() {
+    const name = $('gName').value.trim();
+    return { name, target: parseNum($('gTarget').value), start: Math.max(0, parseNum($('gStart').value)), date: $('gDate').value, monthly: round2(Math.max(0, parseNum($('gMonthly').value))), tx: 'Sparen - ' + name };
+  }
+  function showGoalPlan() {
+    const old = data.goals.find(g => g.id === goalEdit), g = readGoal();
+    $('goalPlanText').textContent = planText(old ? { ...g, tx: old.tx, skip: old.skip } : g);
+  }
   function renderGoalMonths(picked) {
     const now = new Date();
     const values = Array.from({ length: 36 }, (_, i) => { const d = new Date(now.getFullYear(), now.getMonth() + i, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; });
@@ -1097,19 +1186,20 @@
   function renderSavings() {
     const y = yr(), sum = list => list.reduce((t, v) => t + v, 0);
     const avg = sum(y.months.map((m, i) => monthSalary(m, i, y).net - total(y.expenses[i]))) / 12;
-    const all = Object.values(data.years).flatMap(x => x.expenses.flat());
+    // Vrije ruimte zonder de stortingen zelf, om te zien of een doel haalbaar is
+    const goalKeys = data.goals.map(g => key(g.tx)), room = avg + total(y.expenses.flat().filter(e => goalKeys.includes(key(e.name)))) / 12;
     const goals = data.goals.map(g => {
-      const own = all.filter(e => key(e.name) === key(g.tx));
-      const saved = g.start + total(own.filter(e => e.paid)), left = Math.max(0, g.target - saved);
-      let need = null;
-      if (g.date) { const [gy, gm] = g.date.split('-').map(Number); need = left / Math.max(1, (gy - selectedYear) * 12 + gm - selectedMonth); }
-      return { ...g, saved, left, need, planned: total(own.filter(e => !e.paid)) };
+      const own = deposits(g.tx).map(d => d.e), next = own.find(e => !e.paid), plan = goalPlan(g);
+      const saved = g.start + total(own.filter(e => e.paid)), left = Math.max(0, round2(g.target - saved));
+      const need = left ? next?.amount ?? plan[0]?.amount ?? null : null;
+      return { ...g, saved, left, need, planned: total(own.filter(e => !e.paid)), plan, short: round2(left - sum(plan.map(x => x.amount))) };
     });
     const saved = sum(goals.map(g => g.saved)), target = sum(goals.map(g => g.target));
     const ring = (part, whole, size = '') => { const pct = whole ? Math.min(100, part / whole * 100) : 0; return `<div class="donut-ring ${size}">${ringSvg([['var(--green)', pct]], 11)}<span>${Math.floor(pct)}%</span></div>`; };
     const status = g => !g.left ? ['good', 'Doel bereikt']
-      : g.need !== null ? (g.need <= avg ? ['good', `Haalbaar tegen ${esc(goalDate(g.date))}`] : ['warn', `Krap tegen ${esc(goalDate(g.date))}`])
-      : ['', avg > 0 ? `Ongeveer ${Math.ceil(g.left / avg)} ${g.left <= avg ? 'maand' : 'maanden'} als je alles spaart wat overblijft` : 'Momenteel geen vrije ruimte'];
+      : g.date && g.short > 0 ? ['warn', `${euro(g.short)} te weinig tegen ${esc(goalDate(g.date))}`]
+      : g.plan.length ? (g.need <= room ? ['good', g.date ? `Haalbaar tegen ${esc(goalDate(g.date))}` : `Klaar in ${atLabel(g.plan[g.plan.length - 1].at)}`] : ['warn', g.date ? `Krap tegen ${esc(goalDate(g.date))}` : 'Meer dan je per maand overhoudt'])
+      : ['', room > 0 ? `Ongeveer ${Math.ceil(g.left / room)} ${g.left <= room ? 'maand' : 'maanden'} als je alles spaart wat overblijft` : 'Momenteel geen vrije ruimte'];
     renderGoalMonths($('gDate').value);
     $('saveKpis').innerHTML = `${ring(saved, target, 'lg')}
       <div><span class="muted">Totaal gespaard</span><p class="big">${euro(saved)}</p><span class="muted">van ${euro(target)} voor ${goals.length} ${goals.length === 1 ? 'doel' : 'doelen'}</span></div>
@@ -1118,19 +1208,22 @@
         <div class="goal-top">${ring(g.saved, g.target)}<div><h2>${esc(g.name)}</h2><span class="muted">${euro(g.saved)} van ${euro(g.target)}</span></div>${iconBtn('gedit', g.id, 'Bewerken', 'edit')}${iconBtn('gdel', g.id, 'Verwijderen', 'trash', 'del')}</div>
         <div class="goal-facts"><div><small>Nog nodig</small><b>${euro(g.left)}</b></div><div><small>Gepland</small><b>${euro(g.planned)}</b></div><div><small>Per maand</small><b>${g.need !== null ? euro(g.need) : '-'}</b></div></div>
         <p class="status ${cls}">${text}</p>
-        <div class="actions"><input class="field" id="dep_${id}" inputmode="decimal" placeholder="Bedrag" aria-label="Bedrag voor ${esc(g.name)}" value="${g.need ? fmt(g.need) : ''}"><button type="button" class="btn primary" data-dep="${id}">Gestort</button><button type="button" class="btn soft" data-plan="${id}">Plan deze maand</button></div></div>`; }).join('')
+        <div class="actions"><input class="field" id="dep_${id}" inputmode="decimal" placeholder="Bedrag" aria-label="Bedrag voor ${esc(g.name)}" value="${g.need ? fmt(g.need) : ''}"><button type="button" class="btn primary" data-dep="${id}">Gestort</button><button type="button" class="btn soft" data-plan="${id}">${g.plan.length && !g.planned ? 'Plan stortingen' : 'Plan deze maand'}</button></div></div>`; }).join('')
       || '<div class="card empty">Nog geen spaardoelen. Voeg er hierboven een toe.</div>';
+    showGoalPlan();
   }
   function setGoalForm(goal) {
     goalEdit = goal?.id || null;
     $('gName').value = goal?.name || '';
     $('gTarget').value = goal ? fmt(goal.target) : '';
     $('gStart').value = goal?.start ? fmt(goal.start) : '';
+    $('gMonthly').value = goal?.monthly ? fmt(goal.monthly) : '';
     renderGoalMonths(goal?.date || '');
     $('goalSummary').textContent = goal ? 'Spaardoel bewerken' : 'Nieuw spaardoel';
     $('goalSubmit').textContent = goal ? 'Wijzigingen opslaan' : 'Doel toevoegen';
     $('goalCancel').classList.toggle('hidden', !goal);
     $('goalForm').parentElement.open = !!goal;
+    showGoalPlan();
     enhanceSelects();
   }
 
@@ -1376,6 +1469,8 @@
       const o = { name: g.name, target: g.target };
       if (g.start) o.start = g.start;
       if (g.date) o.date = g.date;
+      if (g.monthly) o.monthly = g.monthly;
+      if (g.skip?.length) o.skip = g.skip;
       if (g.tx !== 'Sparen - ' + g.name) o.tx = g.tx;
       return o;
     });
@@ -1413,6 +1508,7 @@
       applyData(JSON.parse(await file.text()));
       fileHandle = handle;
       showToast('Back-up geladen', file.name);
+      syncGoals();
     } catch {
       warn('Bestand niet geladen', 'Het is beschadigd of geen Finora-bestand. Er is niets gewijzigd.');
     }
@@ -1562,7 +1658,14 @@
     const { togglePaid, editExp, delExp } = btn.dataset, list = yr().expenses[selectedMonth], item = list.find(x => x.id === (togglePaid || editExp || delExp));
     if (!item) return;
     if (editExp) return openExpenseModal(item);
-    const at = list.indexOf(item), year = selectedYear, month = selectedMonth;
+    const at = list.indexOf(item), year = selectedYear, month = selectedMonth, goal = delExp && plannedGoal(item.name);
+    if (goal) {
+      const undo = [];
+      dropDeposits([{ list, e: item }], undo);
+      skipMonths(goal, [year * 12 + month], undo);
+      save(item.name, `Overgeslagen in ${lower(month)} ${year}, verdeeld over de volgende maanden`, { type: 'del', undo: undoAll(undo) });
+      return;
+    }
     if (delExp) list.splice(at, 1);
     else {
       item.paid = !item.paid;
@@ -1628,20 +1731,41 @@
   $('goalCancel').onclick = () => setGoalForm(null);
   $('goalForm').onsubmit = e => {
     e.preventDefault();
-    const name = $('gName').value.trim(), target = parseNum($('gTarget').value), tx = 'Sparen - ' + name;
+    const values = readGoal(), { name, target, tx } = values;
     if (!name || target <= 0 || data.goals.some(g => g.id !== goalEdit && key(g.name) === key(name))) return warn('Kies een unieke naam en een doelbedrag');
-    const values = { name, target, start: Math.max(0, parseNum($('gStart').value)), date: $('gDate').value, tx };
-    const goal = data.goals.find(g => g.id === goalEdit), old = key(goal?.tx);
-    if (goal && key(tx) !== old) {
-      Object.values(data.years).forEach(y => y.expenses.flat().forEach(x => { if (key(x.name) === old) x.name = tx; }));
-      data.catalog = data.catalog.filter(c => key(c.name) !== old);
+    const old = data.goals.find(g => g.id === goalEdit), goal = old || { id: 'g' + Date.now() }, before = { ...goal }, catalog = structuredClone(data.catalog);
+    const undo = [() => { data.catalog = catalog; }];
+    if (old && key(tx) !== key(old.tx)) {
+      deposits(old.tx).forEach(({ e: x }) => { const was = x.name; x.name = tx; undo.push(() => { x.name = was; }); });
+      data.catalog = data.catalog.filter(c => key(c.name) !== key(old.tx));
       setCategory(tx, 'Sparen');
     }
-    if (goal) Object.assign(goal, values);
-    else data.goals.push({ id: 'g' + Date.now(), ...values });
+    Object.assign(goal, values);
+    if (old) undo.push(() => Object.assign(goal, before));
+    else { data.goals.push(goal); undo.push(() => { data.goals = data.goals.filter(g => g !== goal); }); }
+    // Zelf aangepaste stortingen blijven staan zolang het bedrag en de datum niet wijzigen
+    const again = !old || ['target', 'start', 'date', 'monthly'].some(k => (before[k] || '') !== (values[k] || '')) || !deposits(tx).some(d => !d.e.paid);
+    if (again) replan(goal, undo);
+    const count = deposits(tx).filter(d => !d.e.paid).length;
     setGoalForm(null);
-    save(name, goal ? 'Spaardoel bijgewerkt' : `Spaardoel toegevoegd, ${euro(target)}`);
+    save(name, `${old ? 'Spaardoel bijgewerkt' : 'Spaardoel toegevoegd'}, ${count ? `${countText(count)} gepland` : 'nog geen stortingen gepland'}`, { undo: undoAll(undo) });
   };
+  $('goalForm').addEventListener('input', showGoalPlan);
+  $('goalForm').addEventListener('change', showGoalPlan);
+  // Een doel verwijderen met zijn geplande stortingen, en als dat gekozen is ook de betaalde
+  let goalToDelete = null;
+  function deleteGoal(g, withPaid) {
+    const catalog = structuredClone(data.catalog), at = data.goals.indexOf(g), undo = [() => { data.catalog = catalog; }], items = deposits(g.tx).filter(d => withPaid || !d.e.paid);
+    dropDeposits(items, undo);
+    data.goals.splice(at, 1);
+    undo.push(() => data.goals.splice(at, 0, g));
+    if (!deposits(g.tx).length) data.catalog = data.catalog.filter(c => key(c.name) !== key(g.tx));
+    if (goalEdit === g.id) setGoalForm(null);
+    save(g.name, `Spaardoel verwijderd${items.length ? `, met ${countText(items.length)}` : ''}`, { type: 'del', undo: undoAll(undo) });
+  }
+  const confirmGoal = withPaid => () => { const g = goalToDelete; closeModals(); if (data.goals.includes(g)) deleteGoal(g, withPaid); };
+  $('deleteGoalAll').onclick = confirmGoal(true);
+  $('deleteGoalKeep').onclick = confirmGoal(false);
   $('goalList').onclick = e => {
     const b = e.target.closest('button');
     if (!b) return;
@@ -1653,18 +1777,28 @@
       return;
     }
     if (gdel) {
-      const at = data.goals.indexOf(g);
-      data.goals.splice(at, 1);
-      if (goalEdit === g.id) setGoalForm(null);
-      save(g.name, 'Spaardoel verwijderd', { type: 'del', undo: () => { if (!data.goals.some(x => x.id === g.id)) data.goals.splice(at, 0, g); renderAll(); } });
+      const paid = deposits(g.tx).filter(d => d.e.paid);
+      if (!paid.length) return deleteGoal(g);
+      goalToDelete = g;
+      $('deleteGoalText').textContent = `${g.name} heeft ${paid.length} betaalde ${paid.length === 1 ? 'storting' : 'stortingen'}, samen ${euro(total(paid.map(d => d.e)))}. Wil je die ook uit Transacties en Jaaroverzicht halen? Geplande stortingen verdwijnen altijd.`;
+      openModal('deleteGoalModal');
+    } else if (plan && (b.textContent === 'Plan stortingen' || plannedGoal(g.tx) && g.skip?.includes(selectedYear * 12 + selectedMonth))) {
+      // Een overgeslagen maand telt weer mee
+      const undo = [], before = g.skip || [];
+      g.skip = before.filter(at => at !== selectedYear * 12 + selectedMonth);
+      undo.push(() => { g.skip = before; });
+      replan(g, undo);
+      save(g.name, `${countText(deposits(g.tx).filter(d => !d.e.paid).length)} gepland`, { undo: undoAll(undo) }) || showToast(g.name, planText(g), { type: 'info' });
     } else {
       const amount = parseNum($('dep_' + g.id).value), list = yr().expenses[selectedMonth];
       if (amount <= 0) return warn('Vul een bedrag in');
       if (plan && list.some(x => key(x.name) === key(g.tx))) return warn(g.name, 'Deze maand staat er al een storting');
       setCategory(g.tx, 'Sparen');
       const paidDay = dep ? clampDay(selectedYear, selectedMonth, new Date().getDate()) : null, planned = dep && list.find(x => !x.paid && key(x.name) === key(g.tx));
+      const other = dep && plannedGoal(g.tx) && planned?.amount !== round2(amount);
       if (planned) Object.assign(planned, { amount: round2(amount), paid: true, paidDay });
       else list.push({ id: newId(), name: g.tx, amount: round2(amount), freq: 'onetime', dueDay: 1, paid: !!dep, paidDay, every: false });
+      if (other) replan(g, []); // meer of minder gestort dan gepland: de volgende maanden volgen
       save(g.name, `${euro(amount)} ${dep ? 'gestort' : 'ingepland'} in ${lower(selectedMonth)}`);
     }
   };
@@ -1707,6 +1841,8 @@
     const next = Math.max(...allYears()) + 1, year = make(next, from);
     carryOver(from, year);
     data.years[next] = year;
+    // Spaardoelen die doorlopen: de stortingen van het nieuwe jaar
+    data.goals.forEach(g => addDeposits(g, goalPlan(g).filter(x => Math.floor(x.at / 12) === next && !deposits(g.tx).some(d => d.at === x.at)), []));
     selectedYear = next;
     save(`Jaar ${next}`, text);
   }
@@ -1723,6 +1859,8 @@
     copy.year = next;
     copy.limits = nextLimits(copy.limits, next);
     copy.abroad = copy.abroad.map(() => []); // de datums gelden niet voor het nieuwe jaar, het aantal dagen blijft
+    const planned = data.goals.filter(g => g.date || g.monthly).map(g => key(g.tx)); // die stortingen worden opnieuw berekend
+    copy.expenses = copy.expenses.map(list => list.filter(e => !planned.includes(key(e.name))));
     copy.expenses.flat().forEach(e => Object.assign(e, { id: newId(), paid: false, paidDay: null }));
     return copy;
   }, 'Gedupliceerd');
@@ -1899,6 +2037,7 @@
   if (MONTHS[lastView.month]) selectedMonth = lastView.month;
   if (['sum', 'months', 'cal'].includes(lastView.view)) showView(lastView.view);
   switchTab(PAGES[lastView.tab] ? lastView.tab : 'overview');
+  syncGoals();
   // Opnieuw opbouwen zodra het lettertype er is: update() hergebruikt de breedtes van het reservelettertype
   document.fonts.load('13px Inter').then(renderChart, () => {});
   window.addEventListener('load', renderChart);
