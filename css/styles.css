@@ -193,12 +193,13 @@ th.num, td.num { text-align:right; }
 #yearBar { text-align:left; }
 #yearBar:hover { border-color:var(--green); }
 #yearBar[aria-pressed="true"] { border-color:var(--green); box-shadow:inset 0 0 0 1px var(--green); background:var(--green-soft); }
-#yearBar { display:flex; flex-wrap:wrap; align-items:center; gap:8px 34px; width:100%; padding-block:14px; }
+/* Vaste kolommen: de bedragen blijven op hun plaats, hoe groot ze ook zijn */
+#yearBar { display:grid; grid-template-columns:240px repeat(4, 140px) minmax(max-content, 1fr); align-items:center; gap:8px 16px; width:100%; padding-block:14px; }
 #yearBar small { display:block; }
-#yearBar b { font-size:var(--t4); }
+#yearBar b { font-size:var(--t4); white-space:nowrap; }
 #yearBar > :first-child b { font-size:var(--t6); line-height:1.25; }
 #yearBar > :first-child b:not(.neg) { color:var(--green-text); }
-#yearBar .go { margin-left:auto; color:var(--green-text); font-size:14px; font-weight:500; }
+#yearBar .go { justify-self:end; color:var(--green-text); font-size:14px; font-weight:500; }
 #overviewPanel > #monthBar { display:grid; grid-template-columns:repeat(12, minmax(0,1fr)); margin-top:10px; padding:0; overflow:hidden; }
 #monthBar button { min-width:0; margin:-1px 0 0 -1px; padding:9px 2px 10px; border:solid var(--line); border-width:1px 0 0 1px; background:none; }
 #monthBar button:hover { background:var(--surface-2); }
@@ -239,13 +240,7 @@ th.num, td.num { text-align:right; }
 .meter i { display:block; height:100%; min-width:3px; border-radius:4px; background:var(--c); }
 /* Korte lijst met transacties; schuift in de kaart als ze lang is */
 .tx-mini { --row:52px; max-height:calc(12 * var(--row)); overflow-y:auto; scrollbar-width:thin; margin-right:-12px; padding-right:12px; }
-.tx-mini .tl-row { grid-template-columns:30px 12px 32px minmax(0,1fr) auto 32px; gap:10px; }
-.tx-mini .pay-btn { padding:6px; }
-.facts { flex:1; display:grid; grid-auto-rows:1fr; grid-template-columns:repeat(auto-fit, minmax(min(100%, max(150px, 30%)), 1fr)); gap:10px; margin-top:16px; }
-.facts > div, .goal-facts > div { display:flex; flex-direction:column; justify-content:center; padding:12px 14px; border-radius:12px; background:var(--surface-2); }
-.facts strong { font-size:var(--t4); }
-.donut-ring > * { grid-area:1 / 1; }
-.donut-ring svg { width:100%; height:100%; fill:none; transform:rotate(-90deg); }
+.tx-mini .tl-row { grid-template-columns:30px 12px 32px minmax(0,1fr) auto 24px; gap:10px; }
 /* Tijdlijn van Transacties en Komende transacties: elke rij is even hoog, ook met meer rijen op één dag */
 .tl-row { display:grid; grid-template-columns:30px 12px 32px minmax(0,1fr) auto auto auto; gap:12px; align-items:center; height:var(--row); }
 .tl-day { text-align:center; line-height:1.15; color:var(--ink); }
@@ -307,12 +302,6 @@ th.num, td.num { text-align:right; }
 }
 .tl-now { display:flex; align-items:center; gap:12px; height:24px; color:var(--green-text); font-size:var(--t2); font-weight:600; }
 .tl-now::after { content:""; flex:1; height:2px; background:var(--green); }
-/* Rondje zoals bij Transacties: leeg = nog te doen, groen vinkje bij aanwijzen */
-.pay-btn { display:inline-flex; align-items:center; gap:7px; min-height:32px; padding:4px 12px 4px 7px; border:1px solid var(--input-border); border-radius:99px; background:none; color:var(--muted); font-size:var(--t2); font-weight:500; white-space:nowrap; transition:background .15s, border-color .15s, color .15s; }
-.pay-btn i { display:grid; place-items:center; width:18px; height:18px; border:2px solid var(--input-border); border-radius:50%; color:transparent; transition:inherit; }
-.pay-btn svg { width:10px; height:10px; fill:none; stroke:currentColor; stroke-width:4; stroke-linecap:round; stroke-linejoin:round; }
-.pay-btn:is(:hover, :focus-visible, :active) { border-color:var(--paid); background:color-mix(in srgb, var(--paid) 12%, transparent); color:var(--paid-text); }
-.pay-btn:is(:hover, :focus-visible, :active) i { border-color:var(--paid); background:var(--paid); color:#fff; }
 .empty { padding:24px 0; text-align:center; color:var(--muted); }
 
 /* ---------- Kalender ---------- */
@@ -435,36 +424,66 @@ th.num, td.num { text-align:right; }
 .paid .tick { background:var(--paid); border-color:var(--paid); color:#fff; }
 
 /* ---------- Spaardoelen ---------- */
-.save-hero { display:flex; flex-wrap:wrap; align-items:center; gap:20px 32px; }
-.save-hero .facts { flex:1 1 360px; margin-top:0; }
-.save-hero .facts span { font-size:var(--t2); color:var(--muted); }
-.donut-ring { display:grid; place-items:center; width:60px; height:60px; flex:none; }
-.donut-ring span { font-size:var(--t2); font-weight:600; }
-.donut-ring.lg { width:112px; height:112px; }
-.donut-ring.lg span { font-size:var(--t5); }
-.new-goal form { padding:4px 20px 20px; }
-.new-goal .btn { min-height:40px; }
-#goalPlanText, #goalForm .actions { grid-column:1 / -1; margin:0; }
-#goalList { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap:var(--gap); }
-.goal-top { display:flex; gap:4px; align-items:center; }
-.goal-top > div:nth-child(2) { flex:1; min-width:0; padding-left:10px; }
-#goalList > .empty { padding:24px; }
-#goalList > .empty { grid-column:1 / -1; }
-.goal-top h2 { overflow-wrap:anywhere; }
-.goal-facts { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px; margin:14px 0 10px; }
-.goal-facts > div { padding:8px 10px; }
+/* Vaste kleur per doel, goed te onderscheiden in licht en donker */
+:root { --g1:#257de0; --g2:#f47230; --g3:#00b894; --g4:#f2a600; --g5:#ee7fac; --g6:#008a17; --g7:#6a4ce2; --g8:#ec4647; }
+body.dark { --g1:#338ced; --g2:#e76624; --g3:#00a888; --g4:#d28e05; --g5:#e24d8b; --g6:#0aac23; --g7:#9887ef; --g8:#eb6263; }
+/* Vaste kolommen, zoals in Jaaroverzicht */
+.save-hero { display:grid; grid-template-columns:240px repeat(3, 180px) minmax(0,1fr); gap:8px 16px; align-items:center; }
+.save-hero small { display:block; }
+.save-hero b { font-size:var(--t4); white-space:nowrap; }
+.save-hero > :first-child b { font-size:var(--t6); line-height:1.25; color:var(--green-text); }
+.save-hero .progress { margin-top:6px; }
+.progress.done > div { background:var(--paid); }
+.goal-name { display:flex; align-items:center; gap:12px; min-width:0; }
+.goal-name > .cat-icon + span { flex:1; min-width:0; overflow-wrap:anywhere; }
+.goal-row { display:grid; grid-template-columns:310px minmax(0,1fr); gap:16px; align-items:center; width:100%; min-height:64px; padding:6px 10px; border:0; border-radius:12px; background:none; text-align:left; }
+.goal-row :is(b, small) { display:block; }
+button.goal-row:hover { background:var(--surface-2); }
+button.goal-row.on { background:var(--green-soft); }
+.goal-axis { min-height:0; padding-block:0 4px; }
+.goal-axis > span:last-child { display:grid; grid-template-columns:repeat(12, minmax(0,1fr)); color:var(--muted); font-size:var(--t2); }
+.goal-axis .on { color:var(--green-text); font-weight:600; }
+.goal-track { display:grid; grid-template-columns:repeat(12, minmax(0,1fr)); align-items:center; height:36px; background:repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px calc(100% / 12)); }
+.goal-track > * { grid-row:1; }
+.goal-track i { display:flex; align-items:center; justify-content:flex-end; height:32px; padding:0 12px; border-radius:8px; background:color-mix(in srgb, var(--c) 28%, var(--surface)); box-shadow:inset 4px 0 0 var(--c); font-style:normal; font-size:var(--t2); font-weight:500; white-space:nowrap; overflow:hidden; }
+.goal-track .goes-on { border-radius:8px 0 0 8px; padding-right:40px; mask:linear-gradient(90deg, #000 94%, transparent); }
+.goal-track small { justify-self:start; margin-left:8px; padding:2px 6px; border-radius:6px; background:var(--surface); white-space:nowrap; }
+.goal-track .status { margin-left:0; padding-left:0; font-size:var(--t2); }
+.goal-track .before { justify-self:end; margin:0 8px 0 0; }
+button.goal-row:hover .goal-track small { background:var(--surface-2); }
+button.goal-row.on .goal-track small { background:var(--green-soft); }
+.goal-sums { margin-top:8px; border-top:1px solid var(--line); border-radius:0; }
+.goal-sums > div { display:flex; gap:3px; }
+.goal-sums > div > div { min-width:0; padding:8px; border-radius:8px; background:var(--surface-2); overflow:hidden; }
+.goal-sums > div b { white-space:nowrap; }
+.goal-sums > div span { display:none; }
+.goal-sums .status { font-size:var(--t2); }
+.goal-due { min-height:54px; padding:8px 0; border-top:1px solid var(--line); }
+#goalList .actions .field { width:110px; height:36px; text-align:right; }
 .status { font-size:14px; color:var(--muted); }
 .status.good { color:var(--paid-text); }
 .status.warn { color:var(--warn); }
-.goal .actions { margin-top:12px; }
-.goal .actions .field { width:110px; height:36px; flex:1 1 90px; }
+.goal-saved { margin:14px 0 8px; }
+.goal-keys { display:flex; gap:16px; margin-top:16px; color:var(--muted); font-size:var(--t2); }
+.goal-keys span::before { content:""; display:inline-block; width:10px; height:10px; margin-right:6px; border-radius:3px; background:var(--c); }
+.goal-keys .next::before, .goal-chart .next { background:color-mix(in srgb, var(--c) 22%, var(--surface)); box-shadow:inset 0 0 0 1px var(--c); }
+.goal-chart, .goal-months { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:6px; }
+.goal-chart { position:relative; align-items:end; height:190px; margin-top:28px; border-bottom:1px solid var(--line); }
+.goal-chart > div { position:absolute; inset:-22px 0 auto; height:22px; border-bottom:2px dashed var(--input-border); color:var(--muted); font-size:var(--t2); text-align:right; }
+.goal-chart i { min-height:2px; border-radius:4px 4px 0 0; background:var(--c); }
+.goal-chart i:hover { filter:brightness(1.15); }
+.goal-months { margin-top:4px; color:var(--muted); font-size:var(--t1); text-align:center; }
+.goal-foot { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-top:14px; padding-top:14px; border-top:1px solid var(--line); }
+.goal-foot small { display:block; }
+#goalPlanText { margin:14px 0 0; padding:10px 14px; border-radius:10px; background:var(--surface-2); }
+#goalForm .fields { --min:180px; }
 
 /* ---------- Instellingen ---------- */
 /* Menu links, de instellingen rechts in regels: naam en uitleg links, keuze rechts */
-#settingsPanel:not(.hidden) { display:grid; grid-template-columns:260px minmax(0,1fr); gap:28px; align-items:start; max-width:1340px; }
-#settingsTabs { position:sticky; top:16px; display:grid; gap:4px; }
+#settingsPanel:not(.hidden) { display:grid; grid-template-columns:270px minmax(0,1fr); gap:var(--gap); align-items:start; max-width:1340px; }
+#settingsTabs { position:sticky; top:16px; display:grid; gap:4px; padding:8px; border:1px solid var(--line); border-radius:14px; background:var(--surface); }
 #settingsTabs button { display:flex; align-items:center; gap:12px; padding:9px 14px; border:0; border-radius:12px; background:none; color:var(--muted); text-align:left; }
-#settingsTabs button:hover { background:var(--surface); }
+#settingsTabs button:hover { background:var(--surface-2); }
 #settingsTabs .on, #settingsTabs .on:hover { background:var(--green-soft); color:var(--green-text); }
 #settingsTabs svg { width:20px; height:20px; flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
 #settingsTabs b { display:block; color:var(--ink); font-weight:500; line-height:1.35; }
@@ -629,8 +648,6 @@ footer { flex:none; display:flex; align-items:center; gap:8px 16px; min-height:c
   .card { padding-block:14px; }
   .tile { padding-block:8px; }
   .pay-line { --row:32px; }
-  .facts { margin-top:12px; }
-  .facts > div { padding-block:8px; }
   .pay-group > summary { min-height:44px; }
   .input-rows :is(label, .row) { min-height:40px; padding:2px 0; }
   .chip { min-height:34px; padding-block:4px; }
@@ -680,11 +697,32 @@ footer { flex:none; display:flex; align-items:center; gap:8px 16px; min-height:c
 @media (max-width:900px) {
   #overviewPanel > #monthBar { grid-template-columns:repeat(6, minmax(0,1fr)); }
 }
+@media (max-width:1200px) {
+  #yearBar { grid-template-columns:minmax(0,1.3fr) repeat(2, minmax(0,1fr)); }
+  #yearBar .go { justify-self:start; }
+}
+@media (max-width:1400px) {
+  /* Te smal voor vakken naast elkaar: de totalen worden regels met hun maanden */
+  .goal-sums > div { flex-direction:column; }
+  .goal-sums > div > div { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(90px, auto); gap:12px; }
+  .goal-sums > div span { display:block; }
+  .goal-sums > div small { text-align:right; }
+}
+@media (max-width:1200px) {
+  .save-hero { grid-template-columns:repeat(4, minmax(0,1fr)); }
+  .save-hero > :last-child { grid-column:1 / -1; }
+  .goal-row { grid-template-columns:260px minmax(0,1fr); }
+}
+@media (max-width:900px) {
+  /* De naam boven de lijn */
+  .goal-row { grid-template-columns:minmax(0,1fr); gap:6px; padding:10px 6px; }
+  .goal-axis > span:first-child { display:none; }
+}
 @media (max-width:1000px) {
   /* Het menu van Instellingen wordt een strook die opzij schuift */
   #settingsPanel:not(.hidden) { grid-template-columns:minmax(0,1fr); gap:12px; }
   #settingsTabs { display:flex; overflow-x:auto; scrollbar-width:none; }
-  #settingsTabs { position:static; }
+  #settingsTabs { position:static; padding:5px; }
   #settingsTabs button { flex:none; }
   #settingsTabs :is(small, svg) { display:none; }
 }
@@ -700,8 +738,8 @@ footer { flex:none; display:flex; align-items:center; gap:8px 16px; min-height:c
   .year-row { grid-template-columns:58px minmax(0,1fr); }
   .year-row .actions { grid-column:2; }
   #yearStats { grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px; }
-  #yearBar { gap:8px 22px; }
-  #yearBar .go { margin-left:0; }
+  #yearBar { grid-template-columns:repeat(2, minmax(0,1fr)); }
+  #yearBar :is(:first-child, .go) { grid-column:1 / -1; }
   #yearStats small { display:block; }
 }
 @media (max-width:560px) {
@@ -726,13 +764,16 @@ footer { flex:none; display:flex; align-items:center; gap:8px 16px; min-height:c
   .stepper span { grid-template-columns:minmax(0,1fr) 40px; }
   .stepper:not(:has(button)) span { grid-template-columns:minmax(0,1fr) auto; }
   .bonus-net { margin-left:0; text-align:left; }
-  .facts { grid-template-columns:repeat(2, minmax(0,1fr)); }
-  .save-hero { gap:16px; }
-  .donut-ring.lg { width:88px; height:88px; }
-  .save-hero .facts { flex-basis:100%; }
-  .facts > :last-child:nth-child(odd) { grid-column:1 / -1; }
-  .new-goal form { padding:0 14px 14px; }
-  .goal .actions .btn { flex:1 0 auto; }
+  .save-hero { grid-template-columns:repeat(2, minmax(0,1fr)); }
+  .goal-axis span span:nth-child(even), .goal-months span:nth-child(even) { visibility:hidden; }
+  .goal-track i { padding:0 8px; font-size:var(--t1); }
+  .goal-track .goes-on { padding-right:24px; }
+  .goal-track small { margin-left:4px; font-size:var(--t1); }
+  .goal-track small span { display:none; }
+  .goal-due { flex-wrap:wrap; }
+  .goal-due .actions, .goal-foot > * { flex:1 1 100%; }
+  #goalList .actions .field { flex:1 1 90px; }
+  .goal-months { white-space:nowrap; }
   #dueCard { padding:0; border:0; background:none; box-shadow:none; }
   #dueCard .seg { background:color-mix(in srgb, var(--ink) 4%, var(--bg)); }
   #txList .tl-row { grid-template-columns:28px 12px 30px minmax(0,1fr) auto auto auto; gap:0 6px; font-size:14px; }
