@@ -295,7 +295,7 @@
     if (Array.isArray(d.catList)) d.catList = [...new Set([...d.catList.filter(Boolean).flatMap(c => c === OLD_SHOPPING ? ['Winkelen', 'Verzorging'] : [c]), 'Overig'])];
     d.catIcons = Object.fromEntries(Object.entries(obj(d.catIcons)).filter(([, icon]) => Object.hasOwn(CAT_ICONS, icon)));
     if (!d.goals && d.savingsGoal) d.goals = [{ id: 'g1', name: 'Spaardoel', tx: 'Sparen - Spaardoel', target: d.savingsGoal, start: 0 }];
-    d.goals = (Array.isArray(d.goals) ? d.goals : []).filter(g => g && g.name && num(g.target) > 0).map((g, i) => ({ id: 'g' + i, ...g, tx: g.tx || 'Sparen - ' + g.name, target: num(g.target), start: num(g.start), monthly: num(g.monthly), skip: (Array.isArray(g.skip) ? g.skip : []).filter(Number.isInteger) }));
+    d.goals = (Array.isArray(d.goals) ? d.goals : []).filter(g => g && g.name && num(g.target) > 0).map((g, i) => ({ id: 'g' + i, ...g, tx: g.tx || 'Sparen - ' + g.name, target: num(g.target), start: num(g.start), monthly: num(g.monthly), from: /^\d{4}-(0[1-9]|1[0-2])$/.test(g.from) ? g.from : '', skip: (Array.isArray(g.skip) ? g.skip : []).filter(Number.isInteger) }));
     delete d.limits; delete d.savingsGoal; delete d.budgets; delete d.categories; delete d.expenseNames;
     return d;
   }
@@ -1191,14 +1191,15 @@
   // Alle stortingen van een doel, in volgorde: { list, at, e }, met at = jaar * 12 + maand
   const deposits = tx => allYears().flatMap(y => data.years[y].expenses.flatMap((list, m) => list.filter(e => key(e.name) === key(tx)).map(e => ({ list, at: y * 12 + m, e }))));
   const atLabel = at => `${lower(at % 12)} ${Math.floor(at / 12)}`;
-  // Wat er per maand gestort moet worden, vanaf nu: [{ at, amount }]. Leeg zonder streefmaand of bedrag per maand.
+  const monthAt = d => { const [y, m] = d.split('-').map(Number); return y * 12 + m - 1; };
+  // Wat er per maand gestort moet worden, vanaf nu of vanaf de startmaand (g.from): [{ at, amount }]. Leeg zonder streefmaand of bedrag per maand.
   // g.skip = overgeslagen maanden; wat daar niet gestort is, komt bij de maanden die nog volgen
   function goalPlan(g) {
-    const now = new Date(), first = now.getFullYear() * 12 + now.getMonth(), paid = deposits(g.tx).filter(d => d.e.paid), skip = g.skip || [];
+    const now = new Date(), first = Math.max(now.getFullYear() * 12 + now.getMonth(), g.from ? monthAt(g.from) : 0), paid = deposits(g.tx).filter(d => d.e.paid), skip = g.skip || [];
     const taken = at => skip.includes(at) || paid.some(d => d.at === at);
     let left = round2(g.target - g.start - total(paid.map(d => d.e))), last = first + 599;
     if (left <= 0 || (!g.date && !g.monthly)) return [];
-    if (g.date) { const [y, m] = g.date.split('-').map(Number); last = Math.max(first, y * 12 + m - 1); }
+    if (g.date) last = Math.max(first, monthAt(g.date));
     let months = Array.from({ length: last - first + 1 }, (_, i) => first + i).filter(at => !taken(at));
     if (!months.length) { do last++; while (taken(last)); months = [last]; }
     const cents = v => Math.ceil(v * 100 - 1e-6) / 100, even = cents(left / months.length), plan = [];
@@ -1252,7 +1253,9 @@
   }
   const undoAll = undo => () => { undo.reverse().forEach(f => f()); undo.length = 0; renderAll(); };
   const countText = n => `${n} ${n === 1 ? 'storting' : 'stortingen'}`;
+  const wrongMonths = g => !!g.from && !!g.date && g.from > g.date;
   function planText(g) {
+    if (wrongMonths(g)) return 'De startmaand moet voor de streefmaand liggen, of dezelfde maand zijn.';
     const plan = goalPlan(g), end = plan[plan.length - 1];
     if (!plan.length) return g.target > 0 && g.start >= g.target ? 'Het doelbedrag is al gespaard, er worden geen stortingen gepland.' : 'Kies een streefmaand of een bedrag per maand, dan komen de stortingen in Transacties en Jaaroverzicht.';
     const short = round2(goalLeft(g) - plan.reduce((t, x) => t + x.amount, 0)), missing = plan.map(x => Math.floor(x.at / 12)).find(y => !data.years[y]);
@@ -1261,17 +1264,17 @@
   const goalLeft = g => Math.max(0, round2(g.target - g.start - total(deposits(g.tx).map(d => d.e).filter(e => e.paid))));
   function readGoal() {
     const name = $('gName').value.trim();
-    return { name, target: parseNum($('gTarget').value), start: Math.max(0, parseNum($('gStart').value)), date: $('gDate').value, monthly: round2(Math.max(0, parseNum($('gMonthly').value))), tx: 'Sparen - ' + name };
+    return { name, target: parseNum($('gTarget').value), start: Math.max(0, parseNum($('gStart').value)), from: $('gFrom').value, date: $('gDate').value, monthly: round2(Math.max(0, parseNum($('gMonthly').value))), tx: 'Sparen - ' + name };
   }
   function showGoalPlan() {
     const old = data.goals.find(g => g.id === goalEdit), g = readGoal();
     $('goalPlanText').textContent = planText(old ? { ...g, tx: old.tx, skip: old.skip } : g);
   }
-  function renderGoalMonths(picked) {
+  function renderGoalMonths(id, picked, none) {
     const now = new Date();
     const values = Array.from({ length: 36 }, (_, i) => { const d = new Date(now.getFullYear(), now.getMonth() + i, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; });
     if (picked && !values.includes(picked)) values.unshift(picked);
-    $('gDate').innerHTML = '<option value="">Geen streefmaand</option>' + values.map(v => `<option value="${esc(v)}" ${v === picked ? 'selected' : ''}>${esc(goalDate(v))}</option>`).join('');
+    $(id).innerHTML = `<option value="">${none}</option>` + values.map(v => `<option value="${esc(v)}" ${v === picked ? 'selected' : ''}>${esc(goalDate(v))}</option>`).join('');
   }
   let goalOpen = null; // het doel dat onder de tijdlijn openstaat
   const goalIcon = name => { const icon = guessIcon(name); return icon === 'tag' ? 'target' : icon; };
@@ -1299,7 +1302,7 @@
     const depositField = (g, amount) => `<input class="field" id="dep_${esc(g.id)}" inputmode="decimal" placeholder="Bedrag" aria-label="Bedrag voor ${esc(g.name)}" value="${amount ? fmt(amount) : ''}"><button type="button" class="btn primary" data-dep="${esc(g.id)}">Gestort</button>`;
 
     const saved = sum(goals.map(g => g.saved)), target = sum(goals.map(g => g.target));
-    $('saveKpis').innerHTML = `${[['Totaal gespaard', saved], ['Nog te sparen', sum(goals.map(g => g.left))], ['Nodig per maand', sum(goals.map(g => g.need || 0))], ['Gemiddeld vrij per maand', avg]].map(([l, v]) => `<div><small>${l}</small><b>${euro(v)}</b></div>`).join('')}
+    $('saveKpis').innerHTML = `${[['Totaal gespaard', saved], ['Nog te sparen', sum(goals.map(g => g.left))], ['Nu nodig per maand', sum(goals.filter(g => !g.from || monthAt(g.from) <= today).map(g => g.need || 0))], ['Gemiddeld vrij per maand', avg]].map(([l, v]) => `<div><small>${l}</small><b>${euro(v)}</b></div>`).join('')}
       <div><small>${target ? Math.floor(Math.min(100, saved / target * 100)) : 0}% van ${euro(target)}</small>${bar(saved, target)}</div>`;
 
     // Tijdlijn: twaalf maanden, een lijn per doel. Een overgeslagen maand is een onderbreking
@@ -1308,10 +1311,11 @@
       if (!g.coming.length) return `<small class="status ${g.left ? '' : 'good'}" style="grid-column:1 / -1">${g.left ? 'Nog niets gepland' : 'Doel bereikt'}</small>`;
       const end = Math.max(...g.coming.map(d => d.at)), on = end > today + 11, runs = [];
       months.forEach((at, i) => { if (!g.coming.some(d => d.at === at)) return; const last = runs[runs.length - 1]; if (last?.to === i) last.to++; else runs.push({ from: i, to: i + 1 }); });
+      if (!runs.length) return `<small style="grid-column:1 / -1">begint in ${atLabel(Math.min(...g.coming.map(d => d.at)))}</small>`;
       const text = `${!on && total(g.coming) >= g.left - .01 ? 'klaar in' : 'tot'} ${atLabel(end)}`, last = runs[runs.length - 1], long = runs.filter(r => r.to - r.from >= 6).pop();
       // De tekst staat in een lange lijn, en anders ernaast waar plaats is
-      const beside = long ? '' : !last ? '1 / -1' : last.to <= 8 ? `${last.to + 1} / -1` : runs[0].from >= 6 ? `1 / ${runs[0].from + 1}` : '';
-      return runs.map(r => `<i style="grid-column:${r.from + 1} / ${r.to + 1}" class="${on && r.to === 12 ? 'goes-on' : ''}">${r === long ? text : ''}</i>`).join('') + (beside ? `<small style="grid-column:${beside}" class="${last && last.to > 8 ? 'before' : ''}">${text.replace('klaar in', '<span>klaar in</span>')}</small>` : '');
+      const beside = long ? '' : last.to <= 8 ? `${last.to + 1} / -1` : runs[0].from >= 4 ? `1 / ${runs[0].from + 1}` : '';
+      return runs.map(r => `<i style="grid-column:${r.from + 1} / ${r.to + 1}" class="${on && r.to === 12 ? 'goes-on' : ''}">${r === long ? text : ''}</i>`).join('') + (beside ? `<small style="grid-column:${beside}" class="${last.to > 8 ? 'before' : ''}">${text.replace('klaar in', '<span>klaar in</span>')}</small>` : '');
     }
     const row = g => { const n = g.coming.length; return `<button type="button" class="goal-row ${g === open ? 'on' : ''}" data-goal="${esc(g.id)}" aria-expanded="${g === open}" style="--c:${g.color}"><span class="goal-name">${tile(g)}<span><b>${esc(g.name)}</b><small>${n ? `${euro(g.coming[0].amount)}${n > 1 ? ' per maand' : ''}, nog ${n} keer` : `${euro(g.saved)} van ${euro(g.target)}`}</small></span></span><span class="goal-track">${track(g)}</span></button>`; };
     // Samen per maand; maanden na elkaar met hetzelfde bedrag staan in één vak
@@ -1345,7 +1349,8 @@
     $('gTarget').value = goal ? fmt(goal.target) : '';
     $('gStart').value = goal?.start ? fmt(goal.start) : '';
     $('gMonthly').value = goal?.monthly ? fmt(goal.monthly) : '';
-    renderGoalMonths(goal?.date || '');
+    renderGoalMonths('gFrom', goal?.from || '', 'Meteen');
+    renderGoalMonths('gDate', goal?.date || '', 'Geen streefmaand');
     $('goalHeading').textContent = goal ? 'Spaardoel bewerken' : 'Nieuw spaardoel';
     $('goalSubmit').textContent = goal ? 'Opslaan' : 'Doel toevoegen';
     showGoalPlan();
@@ -1641,6 +1646,7 @@
     if (d.goals.length) out.goals = d.goals.map(g => {
       const o = { id: g.id, name: g.name, target: g.target };
       if (g.start) o.start = g.start;
+      if (g.from) o.from = g.from;
       if (g.date) o.date = g.date;
       if (g.monthly) o.monthly = g.monthly;
       if (g.skip?.length) o.skip = g.skip;
@@ -1911,6 +1917,7 @@
     if (wrong !== undefined) return warnNumber(wrong);
     const values = readGoal(), { name, target, tx } = values;
     if (!name || target <= 0 || data.goals.some(g => g.id !== goalEdit && key(g.name) === key(name))) return warn('Kies een unieke naam en een doelbedrag');
+    if (wrongMonths(values)) return warn('Kies een latere streefmaand', 'De startmaand ligt erna');
     const old = data.goals.find(g => g.id === goalEdit), goal = old || { id: 'g' + Date.now() }, before = { ...goal }, catalog = structuredClone(data.catalog);
     const undo = [() => { data.catalog = catalog; }];
     if (old && key(tx) !== key(old.tx)) {
@@ -1919,10 +1926,10 @@
       setCategory(tx, 'Sparen');
     }
     Object.assign(goal, values);
-    if (old) undo.push(() => Object.assign(goal, before));
+    if (old) undo.push(() => { Object.keys(goal).forEach(k => delete goal[k]); Object.assign(goal, before); });
     else { data.goals.push(goal); undo.push(() => { data.goals = data.goals.filter(g => g !== goal); }); }
     // Zelf aangepaste stortingen blijven staan zolang het bedrag en de datum niet wijzigen
-    const again = !old || ['target', 'start', 'date', 'monthly'].some(k => (before[k] || '') !== (values[k] || '')) || !deposits(tx).some(d => !d.e.paid);
+    const again = !old || ['target', 'start', 'from', 'date', 'monthly'].some(k => (before[k] || '') !== (values[k] || '')) || !deposits(tx).some(d => !d.e.paid);
     if (again) replan(goal, undo);
     const count = deposits(tx).filter(d => !d.e.paid).length;
     goalOpen = goal.id;

@@ -768,8 +768,9 @@ footer { flex:none; display:flex; align-items:center; gap:8px 16px; min-height:c
   .goal-axis span span:nth-child(even), .goal-months span:nth-child(even) { visibility:hidden; }
   .goal-track i { padding:0 8px; font-size:var(--t1); }
   .goal-track .goes-on { padding-right:24px; }
-  .goal-track small { margin-left:4px; font-size:var(--t1); }
+  .goal-track small { margin-inline:4px; padding-inline:2px; font-size:var(--t1); }
   .goal-track small span { display:none; }
+  .goal-track small:has(span)::before { content:"tot"; }
   .goal-due { flex-wrap:wrap; }
   .goal-due .actions, .goal-foot > * { flex:1 1 100%; }
   #goalList .actions .field { flex:1 1 90px; }
