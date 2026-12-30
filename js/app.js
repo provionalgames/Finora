@@ -1276,10 +1276,10 @@
     if (picked && !values.includes(picked)) values.unshift(picked);
     $(id).innerHTML = `<option value="">${none}</option>` + values.map(v => `<option value="${esc(v)}" ${v === picked ? 'selected' : ''}>${esc(goalDate(v))}</option>`).join('');
   }
-  let goalOpen = null; // het doel dat onder de tijdlijn openstaat
+  let depAt = null; // de aangeklikte maand in de tijdlijn: { id, at }
   const goalIcon = name => { const icon = guessIcon(name); return icon === 'tag' ? 'target' : icon; };
   function renderSavings() {
-    const y = yr(), sum = list => list.reduce((t, v) => t + v, 0), date = new Date(), today = date.getFullYear() * 12 + date.getMonth(), picked = selectedYear * 12 + selectedMonth;
+    const y = yr(), sum = list => list.reduce((t, v) => t + v, 0), date = new Date(), today = date.getFullYear() * 12 + date.getMonth();
     const avg = (sum(paidIncome(y)) - total(y.expenses.flat())) / 12;
     // Vrije ruimte zonder de stortingen zelf, om te zien of een doel haalbaar is
     const goalKeys = data.goals.map(g => key(g.tx)), room = avg + total(y.expenses.flat().filter(e => goalKeys.includes(key(e.name)))) / 12;
@@ -1289,17 +1289,12 @@
       const coming = [...own.filter(d => !d.paid && d.at >= today), ...plan.filter(x => !data.years[Math.floor(x.at / 12)])];
       const saved = g.start + total(own.filter(d => d.paid)), left = Math.max(0, round2(g.target - saved));
       const need = left ? own.find(d => !d.paid)?.amount ?? plan[0]?.amount ?? null : null;
-      return { ...g, own, plan, coming, saved, left, need, color: `var(--g${i % 8 + 1})`, short: round2(left - sum(plan.map(x => x.amount))) };
+      return { ...g, own, plan, coming, saved, left, need, color: `var(--g${i % 8 + 1})` };
     });
-    const open = goals.find(g => g.id === goalOpen), amountAt = (list, at) => total(list.filter(d => d.at === at));
-    const short = at => lower(at % 12).slice(0, 3), whole = v => `€ ${Math.round(v).toLocaleString('nl-BE')}`;
+    const amountAt = (list, at) => total(list.filter(d => d.at === at));
+    const short = at => lower(at % 12).slice(0, 3), whole = v => `€ ${Math.round(v).toLocaleString('nl-BE')}`, cents = v => v.toLocaleString('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const tile = g => `<span class="cat-icon" style="--c:${g.color}">${iconSvg(goalIcon(g.name))}</span>`;
     const bar = (part, whole) => `<div class="progress ${whole && part >= whole ? 'done' : ''}"><div style="width:${whole ? Math.min(100, part / whole * 100) : 0}%"></div></div>`;
-    const status = g => !g.left ? ['good', 'Doel bereikt']
-      : g.date && g.short > 0 ? ['warn', `${euro(g.short)} te weinig tegen ${esc(goalDate(g.date))}`]
-      : g.plan.length ? (g.need <= room ? ['good', g.date ? `Haalbaar tegen ${esc(goalDate(g.date))}` : `Klaar in ${atLabel(g.plan[g.plan.length - 1].at)}`] : ['warn', g.date ? `Krap tegen ${esc(goalDate(g.date))}` : 'Meer dan je per maand overhoudt'])
-      : ['', room > 0 ? `Ongeveer ${Math.ceil(g.left / room)} ${g.left <= room ? 'maand' : 'maanden'} als je alles spaart wat overblijft` : 'Momenteel geen vrije ruimte'];
-    const depositField = (g, amount) => `<input class="field" id="dep_${esc(g.id)}" inputmode="decimal" placeholder="Bedrag" aria-label="Bedrag voor ${esc(g.name)}" value="${amount ? fmt(amount) : ''}"><button type="button" class="btn primary" data-dep="${esc(g.id)}">Gestort</button>`;
 
     const saved = sum(goals.map(g => g.saved)), target = sum(goals.map(g => g.target));
     $('saveKpis').innerHTML = `${[['Totaal gespaard', saved], ['Nog te sparen', sum(goals.map(g => g.left))], ['Nu nodig per maand', sum(goals.filter(g => !g.from || monthAt(g.from) <= today).map(g => g.need || 0))], ['Gemiddeld vrij per maand', avg]].map(([l, v]) => `<div><small>${l}</small><b>${euro(v)}</b></div>`).join('')}
@@ -1308,40 +1303,39 @@
     // Tijdlijn: twaalf maanden, een lijn per doel. Een overgeslagen maand is een onderbreking
     const months = Array.from({ length: 12 }, (_, i) => today + i);
     function track(g) {
-      if (!g.coming.length) return `<small class="status ${g.left ? '' : 'good'}" style="grid-column:1 / -1">${g.left ? 'Nog niets gepland' : 'Doel bereikt'}</small>`;
-      const end = Math.max(...g.coming.map(d => d.at)), on = end > today + 11, runs = [];
-      months.forEach((at, i) => { if (!g.coming.some(d => d.at === at)) return; const last = runs[runs.length - 1]; if (last?.to === i) last.to++; else runs.push({ from: i, to: i + 1 }); });
-      if (!runs.length) return `<small style="grid-column:1 / -1">begint in ${atLabel(Math.min(...g.coming.map(d => d.at)))}</small>`;
-      const text = `${!on && total(g.coming) >= g.left - .01 ? 'klaar in' : 'tot'} ${atLabel(end)}`, last = runs[runs.length - 1], long = runs.filter(r => r.to - r.from >= 6).pop();
-      // De tekst staat in een lange lijn, en anders ernaast waar plaats is
-      const beside = long ? '' : last.to <= 8 ? `${last.to + 1} / -1` : runs[0].from >= 4 ? `1 / ${runs[0].from + 1}` : '';
-      return runs.map(r => `<i style="grid-column:${r.from + 1} / ${r.to + 1}" class="${on && r.to === 12 ? 'goes-on' : ''}">${r === long ? text : ''}</i>`).join('') + (beside ? `<small style="grid-column:${beside}" class="${last.to > 8 ? 'before' : ''}">${text.replace('klaar in', '<span>klaar in</span>')}</small>` : '');
+      // Wat al gestort is, blijft in de lijn staan met een vinkje
+      const items = [...g.coming, ...g.own.filter(d => d.paid && d.at >= today)], on = g.coming.some(d => d.at > today + 11), runs = [];
+      // Ook in een maand zonder storting kan je storten of er een inplannen
+      const blanks = list => !g.left ? '' : list.map(at => { const chosen = depAt?.id === g.id && depAt.at === at, text = `${atLabel(at)}: niets gepland`; return `<button type="button" class="${chosen ? 'on' : ''}" style="grid-column:${months.indexOf(at) + 1}" data-cell="${esc(g.id)}|${at}" aria-expanded="${chosen}" aria-label="${esc(g.name)}, ${text}" title="${text}">+</button>`; }).join('');
+      if (!items.length) return `<small class="status ${g.left ? '' : 'good'}" style="grid-column:1 / -1">${g.left ? 'Nog niets gepland, klik op een maand' : 'Doel bereikt'}</small>` + blanks(months);
+      months.forEach((at, i) => { if (!items.some(d => d.at === at)) return; const last = runs[runs.length - 1]; if (last?.to === i) last.to++; else runs.push({ from: i, to: i + 1 }); });
+      if (!runs.length) return `<small style="grid-column:1 / -1">begint in ${atLabel(Math.min(...items.map(d => d.at)))}</small>` + blanks(months);
+      // Elke maand in de lijn toont zijn bedrag en is een knop om te storten
+      const cell = at => {
+        const v = amountAt(items, at), done = !g.coming.some(d => d.at === at), text = `${atLabel(at)}: ${euro(v)} ${done ? 'gestort' : 'gepland'}`, chosen = depAt?.id === g.id && depAt.at === at;
+        return `<button type="button" class="${done ? 'done' : ''} ${chosen ? 'on' : ''}" data-cell="${esc(g.id)}|${at}" aria-expanded="${chosen}" aria-label="${esc(g.name)}, ${text}" title="${text}"><span>${done ? '✓' : '€'} </span>${cents(v)}</button>`;
+      };
+      return runs.map(r => `<i style="grid-column:${r.from + 1} / ${r.to + 1}" class="${on && r.to === 12 ? 'goes-on' : ''}">${months.slice(r.from, r.to).map(cell).join('')}</i>`).join('') + blanks(months.filter(at => !items.some(d => d.at === at)));
     }
-    const row = g => { const n = g.coming.length; return `<button type="button" class="goal-row ${g === open ? 'on' : ''}" data-goal="${esc(g.id)}" aria-expanded="${g === open}" style="--c:${g.color}"><span class="goal-name">${tile(g)}<span><b>${esc(g.name)}</b><small>${n ? `${euro(g.coming[0].amount)}${n > 1 ? ' per maand' : ''}, nog ${n} keer` : `${euro(g.saved)} van ${euro(g.target)}`}</small></span></span><span class="goal-track">${track(g)}</span></button>`; };
-    // Samen per maand; maanden na elkaar met hetzelfde bedrag staan in één vak
-    const groups = [];
-    months.forEach(at => { const v = Math.round(sum(goals.map(g => amountAt(g.coming, at) + amountAt(g.own.filter(d => d.paid), at)))), last = groups[groups.length - 1]; if (last?.v === v) last.to = at; else groups.push({ v, from: at, to: at }); });
-    const timeline = `<div class="card"><div class="head"><div><h2>Komende stortingen</h2><p class="note">${goals.length ? 'Klik op een doel voor de details' : 'De stortingen komen vanzelf in Transacties en Jaaroverzicht'}</p></div><button type="button" class="btn primary" data-gnew="1">+ Nieuw doel</button></div>
-      ${goals.length ? `<div class="goal-row goal-axis" aria-hidden="true"><span></span><span>${months.map(at => `<span class="${at === picked ? 'on' : ''}">${short(at)}</span>`).join('')}</span></div>${goals.map(row).join('')}
-      <div class="goal-row goal-sums"><span><b>Samen per maand</b><small>en wat je gemiddeld nog vrij hebt</small></span><div>${groups.map(x => `<div style="flex:${x.to - x.from + 1}" title="${atLabel(x.from)}${x.to > x.from ? ` tot ${atLabel(x.to)}` : ''}"><span>${short(x.from)}${x.to > x.from ? ` - ${short(x.to)}` : ''}</span><b>${whole(x.v)}</b><small class="${x.v > room ? 'status warn' : ''}">${whole(Math.abs(room - x.v))} ${x.v > room ? 'te veel' : 'vrij'}</small></div>`).join('')}</div></div>` : '<p class="empty">Nog geen spaardoelen.</p>'}</div>`;
+    // De aangeklikte maand: bedrag en Gestort op een regel onder de lijn, zo dicht mogelijk bij die maand
+    function payLine(g) {
+      const at = depAt?.id === g.id ? depAt.at : -1, i = months.indexOf(at), year = Math.floor(at / 12);
+      const next = g.coming.find(d => d.at === at), done = amountAt(g.own.filter(d => d.paid), at), amount = next?.amount ?? g.need;
+      if (i < 0 || !next && !done && !g.left) return '';
+      const button = (kind, attr, text) => `<button type="button" class="btn ${kind}" data-${attr}="${esc(g.id)}" data-at="${at}">${text}</button>`;
+      return `<div class="goal-pay"><div style="--i:${i}"><b>${atLabel(at)}</b>${done ? `<span class="status good">${euro(done)} gestort</span>` : ''}${done && !next ? '' : data.years[year] ? `<input class="field" id="depLine" inputmode="decimal" placeholder="Bedrag" aria-label="Bedrag voor ${esc(g.name)} in ${atLabel(at)}" value="${amount ? fmt(amount) : ''}">${button('primary', 'dep', 'Gestort')}${next ? '' : button('soft', 'plan', 'Inplannen')}` : `<span class="muted">Voeg ${year} toe in Instellingen om te storten</span>`}</div></div>`;
+    }
+    const row = g => `<div class="goal-row" style="--c:${g.color}"><button type="button" class="goal-name" data-goal="${esc(g.id)}" title="Bewerken">${tile(g)}<span><b>${esc(g.name)}</b><small>${whole(g.saved)} van ${whole(g.target)}${g.coming.length ? `, tot ${atLabel(Math.max(...g.coming.map(d => d.at)))}` : ''}</small></span></button><div class="goal-track">${track(g)}</div>${payLine(g)}</div>`;
+    // Samen per maand: het totaal van alle doelen, en eronder wat er gemiddeld vrij blijft
+    const sums = months.map(at => sum(goals.map(g => amountAt(g.coming, at) + amountAt(g.own.filter(d => d.paid), at))));
+    const amount = v => `${v < 0 ? '-' : ''}<span>€ </span>${cents(Math.abs(v))}`;
+    const totals = sums.map((v, i) => `<b class="${v ? '' : 'none'}" title="${atLabel(months[i])}: ${euro(v)}">${v ? amount(v) : '–'}</b>`).join('');
+    const free = sums.map((v, i) => { const left = round2(room - v); return `<span class="${left < 0 ? 'over' : ''}" title="${atLabel(months[i])}: ${euro(Math.abs(room - v))} ${left < 0 ? 'te veel' : 'vrij'}">${amount(left)}</span>`; }).join('');
+    const timeline = `<div class="card"><div class="head"><div><h2>Komende stortingen</h2><p class="note">${goals.length ? 'Klik op een maand om te storten, of op een doel om het te bewerken' : 'De stortingen komen vanzelf in Transacties en Jaaroverzicht'}</p></div><button type="button" class="btn primary" data-gnew="1">+ Nieuw doel</button></div>
+      ${goals.length ? `<div class="goal-row goal-axis" aria-hidden="true"><span></span><span>${months.map(at => `<span>${short(at)}</span>`).join('')}</span></div>${goals.map(row).join('')}
+      <div class="goal-row goal-sums"><b>Samen</b><div>${totals}</div><small title="Van wat je gemiddeld per maand overhoudt">Blijft vrij</small><div>${free}</div></div>` : '<p class="empty">Nog geen spaardoelen.</p>'}</div>`;
 
-    // Onder de tijdlijn: het gekozen doel, of de stortingen van de gekozen maand
-    function detail(g) {
-      const [cls, text] = status(g), paid = g.own.filter(d => d.paid), first = today - 6, last = Math.max(today + 3, Math.min(today + 9, Math.max(0, ...g.coming.map(d => d.at))));
-      let balance = g.start + total(paid.filter(d => d.at < first));
-      const bars = Array.from({ length: last - first + 1 }, (_, i) => first + i).map(at => { const done = amountAt(paid, at), next = amountAt(g.coming, at); balance += done + next; return { at, done, next, balance }; });
-      const now = g.own.filter(d => d.at === picked), stored = total(now.filter(d => d.paid)), missing = g.plan.map(x => Math.floor(x.at / 12)).find(year => !data.years[year]);
-      return `<div class="card" style="--c:${g.color}"><div class="goal-name">${tile(g)}<span><h2>${esc(g.name)}</h2><span class="status ${cls}">${text}</span></span>${iconBtn('gedit', g.id, 'Bewerken', 'edit')}${iconBtn('gdel', g.id, 'Verwijderen', 'trash', 'del')}</div>
-        <p class="goal-saved"><span class="big">${euro(g.saved)}</span> <span class="muted">van ${euro(g.target)}${g.left ? `, nog ${euro(g.left)}` : ''}</span></p>${bar(g.saved, g.target)}
-        <div class="goal-keys"><span>Gespaard</span><span class="next">Gepland</span></div>
-        <div class="goal-chart"><div>Doel ${whole(g.target)}</div>${bars.map(x => `<i class="${x.next || x.at > today ? 'next' : ''}" style="height:${Math.min(100, x.balance / g.target * 100)}%" title="${atLabel(x.at)}: ${euro(x.balance)}${x.done ? `, ${euro(x.done)} gestort` : ''}${x.next ? `, ${euro(x.next)} gepland` : ''}"></i>`).join('')}</div>
-        <div class="goal-months" aria-hidden="true">${bars.map(x => `<span>${short(x.at)}</span>`).join('')}</div>
-        ${g.left ? `<div class="goal-foot"><span class="muted">Storting voor ${atLabel(picked)}${stored ? `, al ${euro(stored)} gestort` : ''}${missing ? `<small>De stortingen van ${missing} komen in Transacties als je dat jaar toevoegt</small>` : ''}</span><div class="actions">${depositField(g, now.find(d => !d.paid)?.amount ?? g.need)}${g.plan.some(x => data.years[Math.floor(x.at / 12)]) && !g.own.some(d => !d.paid) ? `<button type="button" class="btn soft" data-plan="${esc(g.id)}" data-all="1">Plan stortingen</button>` : now.length ? '' : `<button type="button" class="btn soft" data-plan="${esc(g.id)}">Plan deze maand</button>`}</div></div>` : ''}</div>`;
-    }
-    const due = goals.map(g => ({ g, list: g.own.filter(d => d.at === picked) })).filter(x => x.list.length);
-    const month = () => `<div class="card"><div class="head"><div><h2>${MONTHS[selectedMonth]} ${selectedYear}</h2><p class="note">Stortingen van deze maand</p></div><span class="big">${euro(sum(due.map(x => total(x.list))))}</span></div>
-      ${due.map(({ g, list }) => { const next = list.find(d => !d.paid), done = total(list.filter(d => d.paid)); return `<div class="goal-due goal-name">${tile(g)}<span><b>${esc(g.name)}</b></span>${done ? `<span class="status good">${euro(done)} gestort</span>` : ''}${next ? `<div class="actions">${depositField(g, next.amount)}</div>` : ''}</div>`; }).join('') || '<p class="empty">Niets gepland. Klik op een doel om iets te storten.</p>'}</div>`;
-    $('goalList').innerHTML = timeline + (open ? detail(open) : goals.length ? month() : '');
+    $('goalList').innerHTML = timeline;
   }
   function openGoalForm(goal) {
     goalEdit = goal?.id || null;
@@ -1352,6 +1346,7 @@
     renderGoalMonths('gFrom', goal?.from || '', 'Meteen');
     renderGoalMonths('gDate', goal?.date || '', 'Geen streefmaand');
     $('goalHeading').textContent = goal ? 'Spaardoel bewerken' : 'Nieuw spaardoel';
+    $('goalDelete').classList.toggle('hidden', !goal);
     $('goalSubmit').textContent = goal ? 'Opslaan' : 'Doel toevoegen';
     showGoalPlan();
     openModal('goalModal', 'gName');
@@ -1573,7 +1568,7 @@
     document.querySelectorAll('.tabpanel').forEach(p => p.classList.toggle('hidden', p.id !== tab + 'Panel'));
     document.querySelectorAll('.navbtn[data-tab]').forEach(b => { b.classList.toggle('active', b.dataset.tab === tab); b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false'); });
     $('yearControl').classList.toggle('hidden', tab === 'settings');
-    $('monthStrip').classList.toggle('hidden', tab === 'overview' || tab === 'settings');
+    $('monthStrip').classList.toggle('hidden', ['overview', 'savings', 'settings'].includes(tab));
     $('pageTitle').textContent = PAGES[tab];
     renderAll();
   }
@@ -1932,7 +1927,6 @@
     const again = !old || ['target', 'start', 'from', 'date', 'monthly'].some(k => (before[k] || '') !== (values[k] || '')) || !deposits(tx).some(d => !d.e.paid);
     if (again) replan(goal, undo);
     const count = deposits(tx).filter(d => !d.e.paid).length;
-    goalOpen = goal.id;
     closeModals();
     save(name, `${old ? 'Spaardoel bijgewerkt' : 'Spaardoel toegevoegd'}, ${count ? `${countText(count)} gepland` : 'nog geen stortingen gepland'}`, { undo: undoAll(undo) });
   };
@@ -1948,43 +1942,70 @@
     if (!deposits(g.tx).length) data.catalog = data.catalog.filter(c => key(c.name) !== key(g.tx));
     save(g.name, `Spaardoel verwijderd${items.length ? `, met ${countText(items.length)}` : ''}`, { type: 'del', undo: undoAll(undo) });
   }
+  $('goalDelete').onclick = () => {
+    const g = data.goals.find(x => x.id === goalEdit), paid = g ? deposits(g.tx).filter(d => d.e.paid) : [];
+    closeModals();
+    if (!g) return;
+    if (!paid.length) return deleteGoal(g);
+    goalToDelete = g.id;
+    $('deleteGoalText').textContent = `${g.name} heeft ${paid.length} betaalde ${paid.length === 1 ? 'storting' : 'stortingen'}, samen ${euro(total(paid.map(d => d.e)))}. Wil je die ook uit Transacties en Jaaroverzicht halen? Geplande stortingen verdwijnen altijd.`;
+    openModal('deleteGoalModal');
+  };
   const confirmGoal = withPaid => () => { const g = data.goals.find(x => x.id === goalToDelete); closeModals(); if (g) deleteGoal(g, withPaid); };
   $('deleteGoalAll').onclick = confirmGoal(true);
   $('deleteGoalKeep').onclick = confirmGoal(false);
   $('goalList').onclick = e => {
     const b = e.target.closest('button');
     if (!b) return;
-    const { dep, plan, gdel, gedit, goal, gnew } = b.dataset;
+    const { dep, plan, goal, gnew, cell } = b.dataset;
     if (gnew) return openGoalForm(null);
-    if (goal) { goalOpen = goalOpen === goal ? null : goal; return keepFocus(renderSavings); }
-    const g = data.goals.find(x => x.id === (dep || plan || gdel || gedit));
+    if (cell) {
+      const [id, at] = cell.split('|');
+      depAt = depAt?.id === id && depAt.at === Number(at) ? null : { id, at: Number(at) };
+      keepFocus(renderSavings);
+      if ($('depLine') && matchMedia('(pointer:fine)').matches) $('depLine').select();
+      return;
+    }
+    const g = data.goals.find(x => x.id === (dep || plan || goal));
     if (!g) return;
-    if (gedit) return openGoalForm(g);
-    if (gdel) {
-      const paid = deposits(g.tx).filter(d => d.e.paid);
-      if (!paid.length) return deleteGoal(g);
-      goalToDelete = g.id;
-      $('deleteGoalText').textContent = `${g.name} heeft ${paid.length} betaalde ${paid.length === 1 ? 'storting' : 'stortingen'}, samen ${euro(total(paid.map(d => d.e)))}. Wil je die ook uit Transacties en Jaaroverzicht halen? Geplande stortingen verdwijnen altijd.`;
-      openModal('deleteGoalModal');
-    } else if (plan && (b.dataset.all || plannedGoal(g.tx) && g.skip?.includes(selectedYear * 12 + selectedMonth))) {
+    if (goal) return openGoalForm(g);
+    const at = Number(b.dataset.at);
+    if (plan && plannedGoal(g.tx) && g.skip?.includes(at)) {
       // Een overgeslagen maand telt weer mee
       const undo = [], before = g.skip || [];
-      g.skip = before.filter(at => at !== selectedYear * 12 + selectedMonth);
+      g.skip = before.filter(x => x !== at);
+      depAt = null;
       undo.push(() => { g.skip = before; });
       replan(g, undo);
       save(g.name, `${countText(deposits(g.tx).filter(d => !d.e.paid).length)} gepland`, { undo: undoAll(undo) }) || showToast(g.name, planText(g), { type: 'info' });
     } else {
-      const amount = parseNum($('dep_' + g.id).value), list = yr().expenses[selectedMonth];
+      const input = $('depLine').value, amount = round2(parseNum(input)), list = data.years[Math.floor(at / 12)].expenses[at % 12];
+      if (!validInput(input)) return warnNumber(input);
       if (amount <= 0) return warn('Vul een bedrag in');
       if (plan && list.some(x => key(x.name) === key(g.tx))) return warn(g.name, 'Deze maand staat er al een storting');
+      const catalog = structuredClone(data.catalog), undo = [() => { data.catalog = catalog; }];
       setCategory(g.tx, 'Sparen');
       const paidOn = dep ? todayIso() : null, planned = dep && list.find(x => !x.paid && key(x.name) === key(g.tx));
-      const other = dep && plannedGoal(g.tx) && planned?.amount !== round2(amount);
-      if (planned) Object.assign(planned, { amount: round2(amount), paid: true, paidOn });
-      else list.push({ id: newId(), name: g.tx, amount: round2(amount), freq: 'onetime', dueDay: 1, paid: !!dep, paidOn, every: false });
-      if (other) replan(g, []); // meer of minder gestort dan gepland: de volgende maanden volgen
-      save(g.name, `${euro(amount)} ${dep ? 'gestort' : 'ingepland'} in ${lower(selectedMonth)}`);
+      const other = dep && plannedGoal(g.tx) && planned?.amount !== amount;
+      if (planned) {
+        const { amount: a, paid: p, paidOn: o } = planned;
+        Object.assign(planned, { amount, paid: true, paidOn });
+        undo.push(() => Object.assign(planned, { amount: a, paid: p, paidOn: o }));
+      } else {
+        const item = { id: newId(), name: g.tx, amount, freq: 'onetime', dueDay: 1, paid: !!dep, paidOn, every: false };
+        list.push(item);
+        undo.push(() => { const i = list.indexOf(item); if (i >= 0) list.splice(i, 1); });
+      }
+      if (other) replan(g, undo); // meer of minder gestort dan gepland: de volgende maanden volgen
+      depAt = null;
+      save(g.name, `${euro(amount)} ${dep ? 'gestort' : 'ingepland'} in ${lower(at % 12)}`, { undo: undoAll(undo) });
     }
+  };
+
+  $('goalList').onkeydown = e => {
+    if (!e.target.matches('.field')) return;
+    if (e.key === 'Enter') { e.preventDefault(); e.target.parentElement.querySelector('[data-dep]')?.click(); }
+    if (e.key === 'Escape' && e.target.id === 'depLine') { const cell = `${depAt.id}|${depAt.at}`; depAt = null; renderSavings(); document.querySelector(`[data-cell="${CSS.escape(cell)}"]`)?.focus(); }
   };
 
   $('settingsTabs').onclick = e => {
@@ -2178,9 +2199,16 @@
     if (file) readFile(file, null);
   };
 
+  // Buiten een venster klikken sluit het. De muisknop moet ook daar ingedrukt zijn: tekst selecteren tot buiten het venster telt niet
+  let pressedOn = null, menuAtPress = false;
+  document.addEventListener('mousedown', e => { pressedOn = e.target; menuAtPress = !!openMenu; }, true);
   document.addEventListener('click', e => {
     if (openMenu && !openMenu.menu.contains(e.target) && !openMenu.anchor.contains(e.target)) closeMenu();
-    if (e.target.closest('[data-close]')) closeModals();
+    if (e.target.closest('[data-close]')) return closeModals();
+    if (e.target.matches('.modalbg')) { if (pressedOn === e.target && !menuAtPress) closeModals(); return; }
+    // Hetzelfde voor de regel van een maand in Spaardoelen
+    const keep = '.goal-pay, [data-cell], .toast';
+    if (depAt && !e.target.closest(keep) && !pressedOn?.closest?.(keep) && !document.querySelector('.modalbg:not(.hidden)')) { depAt = null; keepFocus(renderSavings); }
   });
   document.addEventListener('change', e => { if (e.target.tagName === 'SELECT') enhanceSelects(); });
   document.addEventListener('keydown', e => {
@@ -2188,6 +2216,15 @@
     if (openMenu) return closeMenu(true);
     closeModals();
   });
+  // Lijsten in Jaaroverzicht mogen doorlopen tot onderaan het scherm; pas als dat niet volstaat, schuiven ze
+  const lists = [$('monthTx'), $('upcomingList')], px = v => parseFloat(v) || 0;
+  const fit = new ResizeObserver(() => lists.filter(el => el.offsetParent).forEach(el => {
+    const page = $('page'), top = el.getBoundingClientRect().top - page.getBoundingClientRect().top + page.scrollTop;
+    const under = px(getComputedStyle(el.closest('.card')).paddingBottom) + px(getComputedStyle(el.closest('main')).paddingBottom) + 2;
+    el.style.setProperty('--fit', `${Math.floor(page.clientHeight - top - under)}px`);
+  }));
+  [$('page'), $('overviewPanel'), ...lists].forEach(el => fit.observe(el));
+
   // Scrollen met het toetsenbord, ook als de focus in de balk bovenaan staat
   document.addEventListener('keydown', e => {
     if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || openMenu || e.target.closest('#page, input, .modalbg') || document.querySelector('.modalbg:not(.hidden)')) return;

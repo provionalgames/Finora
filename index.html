@@ -6,7 +6,7 @@
   <title>Finora</title>
   <meta name="description" content="Persoonlijke loon- en budgetplanner voor bedienden (PC 200)">
   <link rel="icon" id="favicon" type="image/svg+xml" href="icons/favicon.svg?v=2">
-  <link rel="stylesheet" href="css/styles.css?v=103">
+  <link rel="stylesheet" href="css/styles.css?v=112">
 </head>
 <body>
   <header class="topbar">
@@ -259,7 +259,7 @@
           <label><span>Per maand (€)</span><input id="gMonthly" class="field" inputmode="decimal" placeholder="Automatisch"></label>
         </div>
         <p class="note" id="goalPlanText" aria-live="polite"></p>
-        <div class="buttons"><button type="button" class="btn plain" data-close>Annuleren</button><button class="btn primary" id="goalSubmit"></button></div>
+        <div class="buttons"><button type="button" class="btn danger" id="goalDelete">Verwijderen</button><button type="button" class="btn plain" data-close>Annuleren</button><button class="btn primary" id="goalSubmit"></button></div>
       </form>
     </div>
   </div>
@@ -282,6 +282,6 @@
     </div>
   </div>
 
-  <script src="js/app.js?v=85"></script>
+  <script src="js/app.js?v=94"></script>
 </body>
 </html>
