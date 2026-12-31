@@ -937,11 +937,14 @@
     // Bovenaan: het nettoloon (met vergoedingen, zoals op de loonbrief), het verschil met de vorige maand en waar het brutoloon naartoe gaat
     const last = selectedMonth ? [y, selectedMonth - 1] : data.years[selectedYear - 1] ? [data.years[selectedYear - 1], 11] : null;
     const diff = last && round2(c.net - monthSalary(last[0].months[last[1]], last[1], last[0]).net);
-    const parts = [['Nettoloon', round2(c.salaryBeforeAllowances + allowances), 'var(--green)'], ['Vakantiegeld', c.holidayPayNet, 'var(--holiday)'], ['Ecocheques', c.ecocheques, 'var(--paid)'], ['Jaarlijkse premie', c.premiumNet, 'var(--holiday)'], ['Eindejaarspremie', c.bonus13Net, 'var(--holiday)'], ['Belastingen', round2(c.withholding - c.otReduction + c.bbsz), 'var(--open)'], ['RSZ', c.rsz, 'var(--abroad)']].filter(x => x[1] > 0);
-    // Wat je krijgt, wat eraf gaat en wat de activiteiten opleveren: drie groepen met een lijn ertussen
-    const isCut = ([l]) => l === 'Belastingen' || l === 'RSZ', part = list => list.map(([l, v, color]) => `<span><i style="--c:${color}"></i>${l}<b>${euro(v)}</b></span>`).join('');
+    // Drie kolommen: wat je krijgt, wat eraf gaat (allebei met hun totaal) en wat de activiteiten opleveren
+    const column = (name, sum, cls, list) => `<div><h3><span>${name}</span><span class="${cls}">${sum}</span></h3>${list.map(([l, v, c = '', hint = '']) => `<p title="${hint}"><span>${l}</span><span class="${c}">${v}</span></p>`).join('')}</div>`;
+    const amounts = list => list.filter(x => x[1]).map(([l, v]) => [l, euro(v)]);
+    const get = [['Nettoloon', round2(c.salaryBeforeAllowances + allowances)], ['Vakantiegeld', c.holidayPayNet], ['Ecocheques', c.ecocheques], ['Jaarlijkse premie', c.premiumNet], ['Eindejaarspremie', c.bonus13Net]];
+    const off = [['Belastingen', round2(c.withholding - c.otReduction + c.bbsz)], ['RSZ', c.rsz]], offSum = round2(off[0][1] + off[1][1]);
+    const did = ACTIVITY.filter(([k]) => EFFECT[k][0]).map(([k, label]) => [label + (k === 'otHours' && !relance ? ' (bruto)' : ''), EFFECT[k][0], EFFECT[k][1] || '', HINT[k] || '']);
     $('paySummary').innerHTML = `<div><h2>Netto salaris ${lower(selectedMonth)}</h2><div class="big">${euro(c.net)}</div><p class="note">${!last ? 'Eerste maand in Finora' : diff ? `<b class="${diff < 0 ? 'neg' : 'plus'}">${euro(Math.abs(diff))} ${diff < 0 ? 'minder' : 'meer'}</b> dan in ${lower(last[1])}` : `Evenveel als in ${lower(last[1])}`}</p></div>
-      <div><div class="pay-split" aria-hidden="true">${parts.map(([l, v, color]) => `<i style="flex:${v};--c:${color}" title="${l}"></i>`).join('')}</div><div class="pay-parts">${part(parts.filter(x => !isCut(x)))}<div class="pay-cut">${part(parts.filter(isCut))}</div><div class="pay-did">${ACTIVITY.filter(([k]) => EFFECT[k][0]).map(([k, label]) => `<span title="${HINT[k] || ''}">${label}${k === 'otHours' && !relance ? ' (bruto)' : ''}<b class="${EFFECT[k][1] || ''}">${EFFECT[k][0]}</b></span>`).join('')}</div></div></div>`;
+      <div class="pay-three">${column('Je krijgt', euro(c.net), '', amounts(get))}${column('Gaat eraf', offSum ? '− ' + euro(offSum) : euro(0), offSum ? 'neg' : '', amounts(off))}${column('Activiteiten', '', '', did)}</div>`;
   }
 
   /* ---------- Transacties ---------- */

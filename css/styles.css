@@ -14,7 +14,7 @@
   --bg:color-mix(in srgb, var(--green) 7%, #f6f7f8);
   --surface-2:color-mix(in srgb, var(--green) 5%, #f9fafa);
   --input-border:color-mix(in srgb, var(--green) 18%, #d0d4d6);
-  --paid:#16a34a; --open:#dc2626; --net:color-mix(in srgb, var(--green) 32%, #fff); --save:#2563eb; --holiday:#7c3aed; --abroad:#b45309; --warn:#b45309;
+  --paid:#16a34a; --open:#dc2626; --save:#2563eb; --holiday:#7c3aed; --bonus:#15803d; --abroad:#b45309; --warn:#b45309;
   --paid-text:#15803d; --open-text:#dc2626;
   /* Tekstmaten: klein, bijschrift, gewoon, kop, titel, groot bedrag */
   --t1:12px; --t2:13px; --t3:15px; --t4:17px; --t5:22px; --t6:28px;
@@ -26,7 +26,7 @@ body.dark {
   --ink:#eef0f4; --muted:#a3aab7;
   --bg:color-mix(in srgb, var(--green) 5%, #0f1115); --surface:color-mix(in srgb, var(--green) 5%, #171a21);
   --surface-2:color-mix(in srgb, var(--green) 8%, #1f232c); --line:color-mix(in srgb, var(--green) 14%, #2a2f3a); --input-border:color-mix(in srgb, var(--green) 20%, #3a4150);
-  --net:color-mix(in srgb, var(--green) 80%, #fff); --holiday:#a78bfa; --abroad:#fbbf24; --warn:#fbbf24; --paid-text:#4ade80; --open-text:#f87171;
+  --holiday:#a78bfa; --bonus:#4ade80; --abroad:#fbbf24; --warn:#fbbf24; --paid-text:#4ade80; --open-text:#f87171;
   color-scheme:dark;
 }
 
@@ -340,15 +340,14 @@ th.num, td.num { text-align:right; }
 .pay-steps > div:first-child { border-top:0; }
 .pay-hero { display:grid; gap:16px 28px; align-items:start; }
 .pay-hero .big { font-size:36px; }
-.pay-split { display:flex; gap:3px; height:28px; }
-.pay-split i { min-width:4px; border-radius:6px; background:var(--c); }
-.pay-parts { display:flex; flex-wrap:wrap; gap:8px 28px; margin-top:12px; font-size:var(--t2); color:var(--muted); }
-.pay-parts b { display:block; color:var(--ink); font-size:var(--t3); }
-/* Wat eraf gaat en wat de activiteiten opleveren, elk met een lijn ervoor */
-:is(.pay-cut, .pay-did):not(:empty) { display:flex; flex-wrap:wrap; gap:8px 28px; padding-left:28px; border-left:1px solid var(--line); }
-.pay-did .plus { color:var(--paid-text); }
-.pay-did .neg { color:var(--open-text); }
-.pay-parts i { display:inline-block; width:10px; height:10px; margin-right:7px; border-radius:3px; background:var(--c); }
+/* Je krijgt, gaat eraf en activiteiten: een kopje met het totaal, de onderdelen eronder */
+.pay-three { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); font-size:var(--t2); }
+.pay-three > div { padding:0 24px; border-left:1px solid var(--line); }
+.pay-three > div:last-child { padding-right:0; }
+.pay-three :is(h3, p) { display:flex; justify-content:space-between; gap:10px; margin:0; }
+.pay-three h3 { margin-bottom:4px; font-size:var(--t3); font-weight:600; }
+.pay-three p { color:var(--muted); line-height:22px; }
+.pay-three span + span { white-space:nowrap; }
 #payrollPanel > :is(.tiles, #bonusCards:not(:empty), .pay-cols) { margin-top:var(--gap); }
 .tiles { display:flex; flex-wrap:wrap; gap:var(--gap); }
 /* Een regel: de naam links, het veld met de knoppen rechts */
@@ -363,7 +362,7 @@ th.num, td.num { text-align:right; }
 .tiles .stepper .field { width:52px; height:30px; padding:0 5px; border-color:transparent; background:none; font-size:var(--t3); font-weight:600; text-align:right; }
 .tiles .stepper .field:not(:read-only):hover { background:var(--green-soft); }
 .tiles .stepper .field:focus { border-color:var(--green); }
-.bonus { --c:var(--holiday); display:flex; flex-wrap:wrap; align-items:center; gap:12px 16px; border-color:color-mix(in srgb, var(--holiday) 40%, var(--line)); background:color-mix(in srgb, var(--holiday) 7%, var(--surface)); }
+.bonus { --c:var(--bonus); display:flex; flex-wrap:wrap; align-items:center; gap:12px 16px; border-color:color-mix(in srgb, var(--bonus) 40%, var(--line)); background:color-mix(in srgb, var(--bonus) 7%, var(--surface)); }
 .bonus + .bonus { margin-top:var(--gap); }
 .bonus-name { flex:0 1 230px; }
 .bonus-calc { flex:1 1 380px; display:flex; flex-wrap:wrap; align-items:flex-end; gap:8px 26px; }
@@ -374,8 +373,8 @@ th.num, td.num { text-align:right; }
 .bonus-calc :is(.field, .select-trigger) { height:34px; }
 .bonus-calc .field { width:110px; text-align:right; }
 .bonus-net { margin-left:auto; text-align:right; }
-.bonus-net b { display:block; color:var(--holiday); font-size:var(--t5); white-space:nowrap; }
-#monthStrip .has::after { content:""; display:inline-block; width:6px; height:6px; margin-left:6px; border-radius:50%; background:var(--holiday); vertical-align:2px; }
+.bonus-net b { display:block; color:var(--bonus); font-size:var(--t5); white-space:nowrap; }
+#monthStrip .has::after { content:""; display:inline-block; width:6px; height:6px; margin-left:6px; border-radius:50%; background:var(--bonus); vertical-align:2px; }
 #monthStrip .has.on::after { background:var(--on-green); }
 /* Vaste gegevens: gewone tekst tot je ze aanwijst of aanklikt */
 .input-rows.flat :is(.field, .combo, .select-trigger) { border-color:transparent; background:none; }
@@ -707,10 +706,6 @@ footer { flex:none; display:flex; align-items:center; gap:8px 16px; min-height:c
   .save-hero { grid-template-columns:repeat(4, minmax(0,1fr)); }
   .save-hero > :last-child { grid-column:1 / -1; }
 }
-@media (max-width:1700px) {
-  /* Activiteiten op een eigen regel onder de verdeling */
-  .pay-did:not(:empty) { flex-basis:100%; padding-left:0; border-left:0; }
-}
 @media (max-width:1500px) {
   .goal-row { grid-template-columns:260px minmax(0,1fr); }
   /* Smalle maanden: zonder euroteken */
@@ -735,6 +730,16 @@ footer { flex:none; display:flex; align-items:center; gap:8px 16px; min-height:c
   .goal-pay { grid-column:1; }
   .goal-axis > span:first-child { display:none; }
 }
+@media (max-width:1150px) {
+  .pay-hero { grid-template-columns:minmax(0,1fr); }
+  .pay-three > div { padding-inline:14px; }
+  .pay-three > div:first-child { padding-left:0; border-left:0; }
+}
+@media (max-width:700px) {
+  .pay-three { grid-template-columns:minmax(0,1fr); }
+  .pay-three > div { padding-inline:0; border-left:0; }
+  .pay-three > div + div { margin-top:8px; padding-top:8px; border-top:1px solid var(--line); }
+}
 @media (max-width:900px) {
   /* Te smal voor een bedrag per maand naast elkaar: de bedragen staan rechtop */
   .goal-track:has(i) { height:66px; }
@@ -743,7 +748,6 @@ footer { flex:none; display:flex; align-items:center; gap:8px 16px; min-height:c
   .goal-sums > div > * { display:grid; place-content:center; height:62px; padding:0; font-size:var(--t1); line-height:1; writing-mode:vertical-rl; }
 }
 @media (max-width:1000px) {
-  .pay-cut:not(:empty) { flex-basis:100%; padding-left:0; border-left:0; }
   /* Het menu van Instellingen wordt een strook die opzij schuift */
   #settingsPanel:not(.hidden) { grid-template-columns:minmax(0,1fr); gap:12px; }
   #settingsTabs { display:flex; overflow-x:auto; scrollbar-width:none; }
@@ -782,7 +786,6 @@ footer { flex:none; display:flex; align-items:center; gap:8px 16px; min-height:c
   .tile { flex:none; min-height:52px; padding:4px 0; border:0; border-radius:0; box-shadow:none; background:none; }
   .tile + .tile { border-top:1px solid var(--line); }
   .stepper:has(button) small { width:40px; }
-  .pay-did:not(:empty) { padding-top:10px; border-top:1px solid var(--line); }
   .stepper button { height:36px; width:36px; }
   .bonus-net { margin-left:0; text-align:left; }
   .save-hero { grid-template-columns:repeat(2, minmax(0,1fr)); }
