@@ -344,21 +344,23 @@ th.num, td.num { text-align:right; }
 .pay-split i { min-width:4px; border-radius:6px; background:var(--c); }
 .pay-parts { display:flex; flex-wrap:wrap; gap:8px 28px; margin-top:12px; font-size:var(--t2); color:var(--muted); }
 .pay-parts b { display:block; color:var(--ink); font-size:var(--t3); }
+/* Wat eraf gaat en wat de activiteiten opleveren, elk met een lijn ervoor */
+:is(.pay-cut, .pay-did):not(:empty) { display:flex; flex-wrap:wrap; gap:8px 28px; padding-left:28px; border-left:1px solid var(--line); }
+.pay-did .plus { color:var(--paid-text); }
+.pay-did .neg { color:var(--open-text); }
 .pay-parts i { display:inline-block; width:10px; height:10px; margin-right:7px; border-radius:3px; background:var(--c); }
 #payrollPanel > :is(.tiles, #bonusCards:not(:empty), .pay-cols) { margin-top:var(--gap); }
 .tiles { display:flex; flex-wrap:wrap; gap:var(--gap); }
-/* Laag gehouden: naam en opbrengst op één regel, daaronder het veld met de knoppen */
-.tile { flex:1 1 190px; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px 8px; align-items:center; padding:10px 12px; }
+/* Een regel: de naam links, het veld met de knoppen rechts */
+.tile { flex:1 1 auto; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 12px; }
+.card.tile { padding-block:8px; }
 .tile label { gap:8px; color:var(--ink); font-size:14px; white-space:nowrap; }
 .tile label svg { width:18px; height:18px; color:var(--green-text); }
-.tile > small { white-space:nowrap; }
-.tile > .plus { color:var(--paid-text); }
-.tile > .neg { color:var(--open-text); }
-.stepper { grid-column:1 / -1; display:flex; align-items:center; justify-content:space-between; gap:6px; }
-.stepper button { width:32px; height:30px; flex:none; padding:0; border:1px solid var(--input-border); border-radius:8px; background:none; font-size:17px; line-height:1; }
+.stepper { display:flex; align-items:center; gap:6px; }
+.stepper button { width:28px; height:30px; flex:none; padding:0; border:1px solid var(--input-border); border-radius:8px; background:none; font-size:17px; line-height:1; }
 .stepper button:hover { border-color:var(--green); background:var(--green-soft); }
-.stepper span { flex:1; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:6px; align-items:baseline; }
-.tiles .stepper .field { height:30px; padding:0 6px; border-color:transparent; background:none; font-size:var(--t4); font-weight:600; text-align:right; }
+.stepper > span { display:flex; gap:4px; align-items:baseline; white-space:nowrap; }
+.tiles .stepper .field { width:52px; height:30px; padding:0 5px; border-color:transparent; background:none; font-size:var(--t3); font-weight:600; text-align:right; }
 .tiles .stepper .field:not(:read-only):hover { background:var(--green-soft); }
 .tiles .stepper .field:focus { border-color:var(--green); }
 .bonus { --c:var(--holiday); display:flex; flex-wrap:wrap; align-items:center; gap:12px 16px; border-color:color-mix(in srgb, var(--holiday) 40%, var(--line)); background:color-mix(in srgb, var(--holiday) 7%, var(--surface)); }
@@ -647,7 +649,6 @@ footer { flex:none; display:flex; align-items:center; gap:8px 16px; min-height:c
   main { padding-block:12px 14px; }
   footer { min-height:calc(34px + var(--safe)); padding-block:4px calc(4px + var(--safe)); }
   .card { padding-block:14px; }
-  .tile { padding-block:8px; }
   .pay-line { --row:32px; }
   .pay-group > summary { min-height:44px; }
   .input-rows :is(label, .row) { min-height:40px; padding:2px 0; }
@@ -706,12 +707,27 @@ footer { flex:none; display:flex; align-items:center; gap:8px 16px; min-height:c
   .save-hero { grid-template-columns:repeat(4, minmax(0,1fr)); }
   .save-hero > :last-child { grid-column:1 / -1; }
 }
+@media (max-width:1700px) {
+  /* Activiteiten op een eigen regel onder de verdeling */
+  .pay-did:not(:empty) { flex-basis:100%; padding-left:0; border-left:0; }
+}
 @media (max-width:1500px) {
   .goal-row { grid-template-columns:260px minmax(0,1fr); }
   /* Smalle maanden: zonder euroteken */
   .goal-track button { padding-left:5px; font-size:var(--t1); }
   .goal-track button > span, .goal-sums > div > * > span { display:none; }
   .goal-sums > div > * { padding-left:5px; font-size:var(--t1); }
+}
+/* Zo passen de vijf activiteiten naast elkaar; smaller worden het er drie en twee */
+@media (min-width:1601px) {
+  .tile { flex-basis:0; }
+}
+@media (min-width:561px) and (max-width:1600px) {
+  .tile label svg, .from-cal { display:none; }
+  .stepper { gap:4px; }
+}
+@media (max-width:1300px) {
+  .tile { flex-basis:30%; }
 }
 @media (max-width:1150px) {
   /* De naam boven de lijn */
@@ -727,6 +743,7 @@ footer { flex:none; display:flex; align-items:center; gap:8px 16px; min-height:c
   .goal-sums > div > * { display:grid; place-content:center; height:62px; padding:0; font-size:var(--t1); line-height:1; writing-mode:vertical-rl; }
 }
 @media (max-width:1000px) {
+  .pay-cut:not(:empty) { flex-basis:100%; padding-left:0; border-left:0; }
   /* Het menu van Instellingen wordt een strook die opzij schuift */
   #settingsPanel:not(.hidden) { grid-template-columns:minmax(0,1fr); gap:12px; }
   #settingsTabs { display:flex; overflow-x:auto; scrollbar-width:none; }
@@ -760,17 +777,13 @@ footer { flex:none; display:flex; align-items:center; gap:8px 16px; min-height:c
   .day-list .tl-row:not(:has(.tick)) .tl-name { white-space:normal; }
   .day span { gap:1px; }
   #yearCats .meter { grid-area:2 / 2 / 3 / 5; }
-  /* Een regel per activiteit: naam en opbrengst links, het veld rechts */
+  /* Een regel per activiteit, onder elkaar in een kaart */
   .tiles { flex-direction:column; gap:0; padding:4px 14px; border:1px solid var(--line); border-radius:14px; background:var(--surface); }
-  .tile { flex:none; grid-template-columns:minmax(0,1fr) 192px; gap:0 8px; min-height:52px; padding:4px 0; border:0; border-radius:0; box-shadow:none; background:none; }
+  .tile { flex:none; min-height:52px; padding:4px 0; border:0; border-radius:0; box-shadow:none; background:none; }
   .tile + .tile { border-top:1px solid var(--line); }
-  .tile label { grid-area:1 / 1 / 3 / 2; }
-  .tile:has(> small:not(:empty)) label { grid-row:1; align-self:end; }
-  .tile > small { grid-area:2 / 1; align-self:start; padding-left:26px; }
-  .stepper { grid-area:1 / 2 / 3 / 3; }
+  .stepper:has(button) small { width:40px; }
+  .pay-did:not(:empty) { padding-top:10px; border-top:1px solid var(--line); }
   .stepper button { height:36px; width:36px; }
-  .stepper span { grid-template-columns:minmax(0,1fr) 40px; }
-  .stepper:not(:has(button)) span { grid-template-columns:minmax(0,1fr) auto; }
   .bonus-net { margin-left:0; text-align:left; }
   .save-hero { grid-template-columns:repeat(2, minmax(0,1fr)); }
   .goal-axis span span:nth-child(even) { visibility:hidden; }

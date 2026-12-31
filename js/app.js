@@ -234,7 +234,7 @@
       abroad: Array.from({ length: 12 }, () => []), // dagen buitenland, gemarkeerd in de kalender
       vacation: { cap: 152 },
       januaryPay: null, // in januari ontvangen loon, alleen gebruikt als het vorige jaar niet in Finora staat
-      bonuses: { holidayMonths: 12, bonus13Months: 12, ...BONUS_AMOUNTS },
+      bonuses: { holidayMonths: 12, bonus13Months: 12, bonus13Cut: null, ...BONUS_AMOUNTS }, // bonus13Cut: null = berekend
       limits: makeLimits(null, null, y)
     };
   }
@@ -282,7 +282,7 @@
         return [...new Set(list.map(Number))].filter(n => Number.isInteger(n) && n >= 1 && n <= last).sort((a, b) => a - b);
       });
       abroad.forEach((list, i) => { if (list.length) months[i].activity.abroadDays = list.length; });
-      years[year] = { year, months, expenses, abroad, vacation: { cap: num(y.vacation?.cap, 152) }, januaryPay: num(y.januaryPay, null), bonuses: { ...blank.bonuses, ...obj(y.bonuses), ...Object.fromEntries(Object.entries(BONUS_AMOUNTS).map(([k, v]) => [k, num(y.bonuses?.[k], v)])) }, limits: makeLimits(y.limits, oldLimits, year) };
+      years[year] = { year, months, expenses, abroad, vacation: { cap: num(y.vacation?.cap, 152) }, januaryPay: num(y.januaryPay, null), bonuses: { ...blank.bonuses, ...obj(y.bonuses), bonus13Cut: num(y.bonuses?.bonus13Cut, null), ...Object.fromEntries(Object.entries(BONUS_AMOUNTS).map(([k, v]) => [k, num(y.bonuses?.[k], v)])) }, limits: makeLimits(y.limits, oldLimits, year) };
       // Vroeger stond de belastingvrije som in elke maand; de standaardwaarde volgt nu het jaar
       if (d.format !== 2 && obj(y.limits).vrij === undefined) months.forEach(m => { if (m.pay.taxFreeBase === 11550) m.pay.taxFreeBase = 0; });
     });
@@ -403,9 +403,12 @@
     const rszBonus13 = round2(grossBonus13 * 0.1307);
     const taxableBonus13 = round2(grossBonus13 - rszBonus13);
     const [exemptBonus13, taxBonus13] = extraTax(taxableBonus13, bonusRate, 11);
-    const netBonus13 = round2(taxableBonus13 - taxBonus13);
 
-    const special = specialContribution(monthIndex, yObj, grossBonus13), bbsz = special.amount;
+    // De premie verhoogt het kwartaalloon: dat deel van de bijzondere bijdrage gaat van de premie af, zoals op de loonbrief. Zelf ingevuld bedrag gaat voor
+    const special = specialContribution(monthIndex, yObj, grossBonus13);
+    const autoCut13 = monthIndex === 11 ? round2(special.amount - specialContribution(monthIndex, yObj, 0).amount) : 0;
+    const cutBonus13 = monthIndex === 11 && grossBonus13 ? round2(bonuses.bonus13Cut ?? autoCut13) : 0;
+    const netBonus13 = round2(taxableBonus13 - taxBonus13 - cutBonus13), bbsz = round2(special.amount - cutBonus13);
     const salaryBeforeAllowances = round2(taxableMonthly - withholding + otReduction - bbsz + aftrekNatura + aftrekCarVaa);
     const holidayPayNet = monthIndex === 5 ? netHoliday : 0;
     const bonus13Net = monthIndex === 11 ? netBonus13 : 0;
@@ -422,7 +425,7 @@
     return {
       bruto, vaaPhone, vaaAuto, ot, rszBasis, rsz, bbsz, special, abroadAllowance, taxableMonthly, taxableAnnual, kosten, netTaxableAnnual, s1, s2, s3, s4, basisTax, bvs, annualTax, withholding, otReduction, salaryBeforeAllowances, kmAllowance, homeAllowance, totalAllowances, aftrekNatura, aftrekCarVaa,
       hMonths, bMonths, holidayRate, bonusRate, taxFreeBase, commuteFree, kidReduction, exemptHoliday, exemptBonus13, grossHoliday, rszHoliday, taxableHoliday, taxHoliday, netHoliday, holidayPayNet,
-      grossBonus13, rszBonus13, taxableBonus13, taxBonus13, netBonus13, bonus13Net, ecocheques, net,
+      grossBonus13, rszBonus13, taxableBonus13, taxBonus13, autoCut13, cutBonus13, netBonus13, bonus13Net, ecocheques, net,
       grossPremium, rszPremium, taxablePremium, exemptPremium, taxPremium, cutPremium, netPremium, premiumNet,
       normalYear, mainIncome: parts[parts.length - 1]
     };
@@ -826,15 +829,15 @@
     $('rateWarning').classList.toggle('hidden', y.limits.checked);
     $('rateWarningText').textContent = `De tarieven voor ${selectedYear} zijn nog niet bevestigd. Het nettoloon is een schatting.`;
 
-    // Tegels: wat je deze maand deed en wat het oplevert
+    // Tegels: wat je deze maand deed. Wat het oplevert (EFFECT) staat bovenaan bij het nettoloon
     const cap = Number(y.vacation.cap) || 152, leave = round2(cap - y.months.reduce((t, x) => t + (Number(x.activity.holidayHours) || 0), 0)), calendar = y.abroad[selectedMonth].length > 0;
     const gain = v => v ? [`+ ${euro(v)}`, 'plus'] : [''];
     const EFFECT = { otHours: relance ? gain(c.ot.relanceNet) : gain(c.ot.grossPay), holidayHours: leave < 0 ? [`${fmt(-leave, 0)} u te veel`, 'neg'] : [`nog ${fmt(leave, 0)} u`], abroadDays: gain(c.abroadAllowance), officeDays: gain(c.homeAllowance), km: gain(c.kmAllowance) };
     const HINT = { otHours: relance ? 'Netto, vrijwillig' : 'Bruto, met toeslag', holidayHours: `Resterend van ${fmt(cap, 0)} uur in ${selectedYear}` };
     $('activityInputs').innerHTML = ACTIVITY.map(([k, label, unit, step, path]) => {
-      const locked = k === 'abroadDays' && calendar, [text, cls = ''] = EFFECT[k], btn = (by, sign, word) => locked ? '' : `<button type="button" data-step="${k}:${by}" aria-label="${label}: ${word}">${sign}</button>`;
-      return `<div class="card tile"><label class="with-icon" for="act_${k}">${payIcon(path)}${label}</label><small class="${cls}" title="${HINT[k] || ''}">${text}</small>
-        <div class="stepper">${btn(-step, '−', 'minder')}<span>${input('act_' + k, fmt(a[k], 0), locked ? 'readonly title="Geteld uit de kalender. Pas de dagen aan in de kalender van Jaaroverzicht."' : '')}<small>${Number(a[k]) === 1 && unit === 'dagen' ? 'dag' : unit}${locked ? ', uit kalender' : ''}</small></span>${btn(step, '+', 'meer')}</div></div>`;
+      const locked = k === 'abroadDays' && calendar, btn = (by, sign, word) => locked ? '' : `<button type="button" data-step="${k}:${by}" aria-label="${label}: ${word}">${sign}</button>`;
+      return `<div class="card tile"><label class="with-icon" for="act_${k}">${payIcon(path)}${label}</label>
+        <div class="stepper">${btn(-step, '−', 'minder')}<span>${input('act_' + k, fmt(a[k], 0), locked ? 'readonly title="Geteld uit de kalender. Pas de dagen aan in de kalender van Jaaroverzicht."' : '')}<small>${Number(a[k]) === 1 && unit === 'dagen' ? 'dag' : unit}${locked ? '<span class="from-cal">, uit kalender</span>' : ''}</small></span>${btn(step, '+', 'meer')}</div></div>`;
     }).join('');
     ACTIVITY.forEach(([k]) => bindCommitInput($('act_' + k), v => saveActivity(k, v)));
 
@@ -855,7 +858,7 @@
     const slip = list => list.map(([l, v, cls]) => [l, v, /total/.test(cls) ? 'sum' : '']);
     const rate = pct => `Bedrijfsvoorheffing (${fmt(pct)}%)`, hours = `${fmt(a.otHours, 0)} uur`, wage = hourly(m), used = [c.s1, c.s2, c.s3, c.s4].filter(v => v > 0);
     const holidayRows = [['Bruto (92% × pro rata)', c.grossHoliday], ['RSZ-bijdrage (13,07% op 85%)', -c.rszHoliday, 'min'], ['Belastbaar', c.taxableHoliday, 'subtotal'], ...(c.exemptHoliday ? [['Vrij van voorheffing (kinderen)', c.exemptHoliday]] : []), [rate(c.holidayRate), -c.taxHoliday, 'min'], ['Geschat netto', c.netHoliday, 'total']];
-    const bonus13Rows = [['Bruto (100% × pro rata)', c.grossBonus13], ['RSZ-bijdrage (13,07%)', -c.rszBonus13, 'min'], ['Belastbaar', c.taxableBonus13, 'subtotal'], ...(c.exemptBonus13 ? [['Vrij van voorheffing (kinderen)', c.exemptBonus13]] : []), [rate(c.bonusRate), -c.taxBonus13, 'min'], ['Geschat netto', c.netBonus13, 'total']];
+    const bonus13Rows = [['Bruto (100% × pro rata)', c.grossBonus13], ['RSZ-bijdrage (13,07%)', -c.rszBonus13, 'min'], ['Belastbaar', c.taxableBonus13, 'subtotal'], ...(c.exemptBonus13 ? [['Vrij van voorheffing (kinderen)', c.exemptBonus13]] : []), [rate(c.bonusRate), -c.taxBonus13, 'min'], ...(c.cutBonus13 ? [['Sociale inhouding', -c.cutBonus13, 'min']] : []), ['Geschat netto', c.netBonus13, 'total']];
     const premiumRows = [['Bruto', c.grossPremium], ['RSZ-bijdrage (13,07%)', -c.rszPremium, 'min'], ['Belastbaar', c.taxablePremium, 'subtotal'], ...(c.exemptPremium ? [['Vrij van voorheffing (kinderen)', c.exemptPremium]] : []), [rate(c.bonusRate), -c.taxPremium, 'min'], ['Sociale inhouding', -c.cutPremium, 'min'], ['Geschat netto', c.netPremium, 'total']];
     const taxSteps = ['1. Belastbaar inkomen per jaar',
       [`12 × ${c.commuteFree ? `(${euro(c.taxableMonthly)} − ${euro(c.commuteFree)} vrij woon-werkverkeer)` : euro(c.taxableMonthly)}`, c.taxableAnnual],
@@ -878,7 +881,7 @@
       ...sp.bases.map((v, i) => [MONTHS[sp.first + i] + (sp.first + i === 11 && c.grossBonus13 ? ', met eindejaarspremie' : ''), v]),
       [`${euro(sp.bases.reduce((t, v) => t + v, 0))} : 3`, sp.average, 'sum'],
       '2. Bijdrage voor het kwartaal', [spLabel, euro4(spAmount)], [`3 × ${euro4(spAmount)}`, sp.quarter, 'sum'],
-      '3. Al betaald', ...sp.paid.map((v, i) => [MONTHS[sp.first + i], -v]), [c.bbsz < 0 ? `Terug in ${lower(selectedMonth)}` : `Nog in ${lower(selectedMonth)}`, Math.abs(c.bbsz), 'sum']]
+      '3. Al betaald', ...sp.paid.map((v, i) => [MONTHS[sp.first + i], -v]), ...(c.cutBonus13 ? [['Op de eindejaarspremie', -c.cutBonus13]] : []), [c.bbsz < 0 ? `Terug in ${lower(selectedMonth)}` : `Nog in ${lower(selectedMonth)}`, Math.abs(c.bbsz), 'sum']]
       : [['RSZ-basis', sp.average], [spLabel, c.bbsz, 'sum']];
     const allowances = round2(c.abroadAllowance + c.totalAllowances), cut = round2(c.salaryBeforeAllowances - c.rszBasis), extra = round2(c.holidayPayNet + c.ecocheques + c.premiumNet + c.bonus13Net);
     const rows = [
@@ -923,19 +926,22 @@
       selectedMonth === 5 && ['Vakantiegeld', 'Dubbel vakantiegeld, 92% pro rata', GIFT, c.netHoliday, months('holidayPayMonths', c.hMonths), holidayRows],
       selectedMonth === data.bonusMonths.ecocheques && ['Ecocheques', 'Zonder RSZ en belasting', LEAF, c.ecocheques, amount('ecocheques', 'Bedrag per jaar'), []],
       selectedMonth === data.bonusMonths.premium && ['Jaarlijkse premie', 'Premie volgens de cao', GIFT, c.netPremium, amount('premium', 'Bruto') + amount('premiumCut', 'Sociale inhouding'), premiumRows.filter(([l]) => l !== 'Bruto' && l !== 'Sociale inhouding')],
-      selectedMonth === 11 && ['Eindejaarspremie', '13e maand, 100% pro rata', GIFT, c.netBonus13, months('bonus13Months', c.bMonths), bonus13Rows]
+      selectedMonth === 11 && ['Eindejaarspremie', '13e maand, 100% pro rata', GIFT, c.netBonus13, months('bonus13Months', c.bMonths) + (c.grossBonus13 ? `<label><span>Sociale inhouding (€)</span>${input('bonus_bonus13Cut', y.bonuses.bonus13Cut === null ? '' : fmt(y.bonuses.bonus13Cut), `placeholder="${fmt(c.autoCut13)}" title="Leeg = berekend"`)}</label>` : ''), bonus13Rows.filter(([l]) => l !== 'Sociale inhouding')]
     ].filter(Boolean);
     $('bonusCards').innerHTML = cards.map(([name, note, path, net, fields, list]) => `<div class="card bonus"><span class="cat-icon">${payIcon(path)}</span><div class="bonus-name"><h2>${name}</h2><p class="note">${note}</p></div>
       <div class="bonus-calc">${fields}${list.filter(r => r[2] !== 'total').map(([l, v]) => `<div><small>${l}</small><b class="${v < 0 ? 'neg' : ''}">${v < 0 ? '− ' : ''}${euro(Math.abs(v))}</b></div>`).join('')}</div><div class="bonus-net"><small>Geschat netto</small><b>${euro(net)}</b></div></div>`).join('');
     [['ecocheques', 'Ecocheques'], ['premium', 'Bruto premie'], ['premiumCut', 'Sociale inhouding']].forEach(([k, label]) => { if ($('bonus_' + k)) bindCommitInput($('bonus_' + k), v => { y.bonuses[k] = v; save(label, `${euro(v)} in ${y.year}`); }); });
+    if ($('bonus_bonus13Cut')) bindCommitInput($('bonus_bonus13Cut'), v => { y.bonuses.bonus13Cut = v || null; save('Sociale inhouding', `Eindejaarspremie ${y.year}: ${v ? euro(v) : 'berekend'}`); });
     [['holidayPayMonths', 'holidayMonths', 'Vakantiegeld'], ['bonus13Months', 'bonus13Months', 'Eindejaarspremie']].forEach(([id, k, label]) => { if ($(id)) $(id).onchange = e => { y.bonuses[k] = Number(e.target.value); save(label, `${y.bonuses[k]} van 12 maanden in ${y.year}`); }; });
 
-    // Bovenaan: het nettoloon, het verschil met de vorige maand en waar het brutoloon naartoe gaat
+    // Bovenaan: het nettoloon (met vergoedingen, zoals op de loonbrief), het verschil met de vorige maand en waar het brutoloon naartoe gaat
     const last = selectedMonth ? [y, selectedMonth - 1] : data.years[selectedYear - 1] ? [data.years[selectedYear - 1], 11] : null;
     const diff = last && round2(c.net - monthSalary(last[0].months[last[1]], last[1], last[0]).net);
-    const parts = [['Nettoloon', c.salaryBeforeAllowances, 'var(--green)'], ['Vergoedingen', allowances, 'var(--net)'], ['Vakantiegeld', c.holidayPayNet, 'var(--holiday)'], ['Ecocheques', c.ecocheques, 'var(--paid)'], ['Jaarlijkse premie', c.premiumNet, 'var(--holiday)'], ['Eindejaarspremie', c.bonus13Net, 'var(--holiday)'], ['Belastingen', round2(c.withholding - c.otReduction + c.bbsz), 'var(--open)'], ['RSZ', c.rsz, 'var(--abroad)']].filter(x => x[1] > 0);
+    const parts = [['Nettoloon', round2(c.salaryBeforeAllowances + allowances), 'var(--green)'], ['Vakantiegeld', c.holidayPayNet, 'var(--holiday)'], ['Ecocheques', c.ecocheques, 'var(--paid)'], ['Jaarlijkse premie', c.premiumNet, 'var(--holiday)'], ['Eindejaarspremie', c.bonus13Net, 'var(--holiday)'], ['Belastingen', round2(c.withholding - c.otReduction + c.bbsz), 'var(--open)'], ['RSZ', c.rsz, 'var(--abroad)']].filter(x => x[1] > 0);
+    // Wat je krijgt, wat eraf gaat en wat de activiteiten opleveren: drie groepen met een lijn ertussen
+    const isCut = ([l]) => l === 'Belastingen' || l === 'RSZ', part = list => list.map(([l, v, color]) => `<span><i style="--c:${color}"></i>${l}<b>${euro(v)}</b></span>`).join('');
     $('paySummary').innerHTML = `<div><h2>Netto salaris ${lower(selectedMonth)}</h2><div class="big">${euro(c.net)}</div><p class="note">${!last ? 'Eerste maand in Finora' : diff ? `<b class="${diff < 0 ? 'neg' : 'plus'}">${euro(Math.abs(diff))} ${diff < 0 ? 'minder' : 'meer'}</b> dan in ${lower(last[1])}` : `Evenveel als in ${lower(last[1])}`}</p></div>
-      <div><div class="pay-split" aria-hidden="true">${parts.map(([l, v, color]) => `<i style="flex:${v};--c:${color}" title="${l}"></i>`).join('')}</div><div class="pay-parts">${parts.map(([l, v, color]) => `<span><i style="--c:${color}"></i>${l}<b>${euro(v)}</b></span>`).join('')}</div></div>`;
+      <div><div class="pay-split" aria-hidden="true">${parts.map(([l, v, color]) => `<i style="flex:${v};--c:${color}" title="${l}"></i>`).join('')}</div><div class="pay-parts">${part(parts.filter(x => !isCut(x)))}<div class="pay-cut">${part(parts.filter(isCut))}</div><div class="pay-did">${ACTIVITY.filter(([k]) => EFFECT[k][0]).map(([k, label]) => `<span title="${HINT[k] || ''}">${label}${k === 'otHours' && !relance ? ' (bruto)' : ''}<b class="${EFFECT[k][1] || ''}">${EFFECT[k][0]}</b></span>`).join('')}</div></div></div>`;
   }
 
   /* ---------- Transacties ---------- */
@@ -1628,7 +1634,7 @@
     if (y.abroad.some(l => l.length)) out.abroad = y.abroad;
     if (y.vacation.cap !== 152) out.vacation = { cap: y.vacation.cap };
     if (y.januaryPay !== null) out.januaryPay = y.januaryPay;
-    if (y.bonuses.holidayMonths !== 12 || y.bonuses.bonus13Months !== 12 || Object.keys(BONUS_AMOUNTS).some(k => y.bonuses[k] !== BONUS_AMOUNTS[k])) out.bonuses = y.bonuses;
+    if (y.bonuses.holidayMonths !== 12 || y.bonuses.bonus13Months !== 12 || y.bonuses.bonus13Cut !== null || Object.keys(BONUS_AMOUNTS).some(k => y.bonuses[k] !== BONUS_AMOUNTS[k])) out.bonuses = y.bonuses;
     const limits = packLimits(y.limits, y.year);
     if (Object.keys(limits).length) out.limits = limits;
     return out;
